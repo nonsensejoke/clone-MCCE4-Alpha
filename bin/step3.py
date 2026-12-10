@@ -61,7 +61,6 @@ PROGRESS_LOG = "progress_step3.log"
 PBE_TASK_TIMEOUT = 1000  # seconds per conformer; rerun stragglers with -c
 
 global run_options
-global instance_name 
 
 
 # copied from mcce4.io_utils:
@@ -777,7 +776,7 @@ def pbe(iric):
                     "%s: Calling ngpb to calculate conformer (%d/%d) %s in %s" % (pid.name, conf_serial, total_confs, confid, tmp_pbe)
                 )
                 open(cwd.joinpath(PROGRESS_LOG), "a").write("%s: Calling ngpb to calculate conformer (%d/%d) %s in %s\n" % (pid.name, conf_serial, total_confs, confid, tmp_pbe))
-                pbs_ngpb = PBS_NGPB(instance_name)
+                pbs_ngpb = PBS_NGPB()
                 try:
                     rxn0, rxn = pbs_ngpb.run(bound, run_options)
                 except Exception as e:
@@ -837,8 +836,8 @@ def pbe(iric):
     # write raw opp file
     fname = "%s/%s.raw" % (energy_folder, confid)
 
-    if not Path(energy_folder).exists():
-        Path(energy_folder).mkdir()
+    # exist_ok: several Pool workers can reach this point at the same time
+    Path(energy_folder).mkdir(exist_ok=True)
 
     if all_0:
         # create an empty file as a marker to indicate this conformer has been calculated
@@ -1454,7 +1453,7 @@ def cli_parser():
         "-t",
         metavar="tmp_folder",
         default="/tmp",
-        help="PBE solver temporary folder; You need to make this directory writable for all (chmod a+w) when using ngbp; default: %(default)s.",
+        help="PBE solver temporary folder; default: %(default)s.",
     )
     parser.add_argument(
         "-p",
@@ -1626,6 +1625,25 @@ if __name__ == "__main__":
     if run_options.s.upper() == "ML":
         run_options.fly = True  # force fly to be true for ML
 
+    # Pre-check: the native NGPB executable must be available before any PB work starts.
+    if run_options.s.upper() == "NGPB" and not args.skip_pb:
+        ngpb_exe = find_ngpb_exe()
+        if ngpb_exe is None:
+            ngpb_env = os.environ.get("NGPB_EXE", "")
+            reason = (f"NGPB_EXE='{ngpb_env}' is not an executable file or command"
+                      if ngpb_env.strip() else "'ngpb' was not found on PATH")
+            logger.critical(
+                "NGPB solver (-s ngpb) requested but the ngpb executable is unavailable: %s.\n"
+                "   Either set NGPB_EXE to the full path of the ngpb binary, e.g.\n"
+                "       export NGPB_EXE=/opt/ngpb/bin/ngpb\n"
+                "   or add the directory containing 'ngpb' to PATH, e.g.\n"
+                "       export PATH=/opt/ngpb/bin:$PATH\n"
+                "   Alternatively, choose another PB solver with -s (delphi, zap, apbs, ml).",
+                reason,
+            )
+            sys.exit(1)
+        logger.info("   Using NGPB executable: %s", ngpb_exe)
+
     # print(vars(run_options))
 
     # environment and ftpl
@@ -1654,27 +1672,6 @@ if __name__ == "__main__":
                     for atom in conf.atom:
                         f.write(f"{conf.confID},\"{atom.name}\",{atom.xyz[0]:.3f},{atom.xyz[1]:.3f},{atom.xyz[2]:.3f},{atom.charge:.3f},{atom.r_bound:.3f},{atom.float_born_radius:.3f},{atom.born_radius:.3f}\n")
     start_t = time.time()
-
-    if run_options.s.upper() == "NGPB":
-        bind_path = run_options.t 
-        if os.path.commonpath([bind_path, "/tmp"]) == "/tmp":
-            parent_dir = bind_path
-        else:
-            parent_dir = os.path.dirname(bind_path)
-
-        instance_name = f"ngpb_{os.getpid()}_{int(time.time())}"
-        # Find the container path (relies on the .sif file being executable)
-        container_path = shutil.which("NextGenPB_MCCE4.sif")
-        try:
-            # Create an instance for this submission:
-            result = subprocess.run(
-                    f"apptainer instance start --bind {parent_dir}:{parent_dir} {container_path} {instance_name}",
-                    shell=True, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                )
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Failed to start apptainer instance: {e.stderr.decode().strip()}")
-            # Does not matter, processing goes on with, possibly an instance "bound" to a
-            # different parent_dir??
 
     if not args.skip_pb:
         # Prepare input for PB solver:
@@ -1745,6 +1742,10 @@ if __name__ == "__main__":
                     logger.error(f"Task {i} ({confid}) failed: {e}")
                     failed_tasks.append((i, confid, str(e)))
                     continue
+                # pbe() reports caught solver errors as an "[ERROR] ..." return value
+                if isinstance(res, str) and res.startswith("[ERROR]"):
+                    logger.error(f"Task {i} ({confid}) failed: {res}")
+                    failed_tasks.append((i, confid, res.splitlines()[0]))
 
         if failed_tasks:
             with open("failed_conformers.txt", "w") as f:
@@ -1759,10 +1760,6 @@ if __name__ == "__main__":
         start_t = time.time()
 #------------------------------------------------------------------------------------------------------------------------
 
-    if run_options.s.upper() == "NGPB":
-        subprocess.run(["apptainer", "instance", "stop", instance_name], check=False)
-
-        
     logger.info("   Processing ele pairwise interaction...")
     ele_matrix = postprocess_ele(protein)
     # Debug

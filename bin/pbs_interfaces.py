@@ -15,6 +15,7 @@ import numpy as np
 import os
 from pathlib import Path
 from pyexpat import features
+import shutil
 import struct
 import subprocess
 import sys
@@ -22,6 +23,23 @@ import sys
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+
+def find_ngpb_exe():
+    """Locate the native NextGenPB executable.
+
+    Lookup order:
+      1. the NGPB_EXE environment variable (a path, or a command name on PATH);
+      2. `ngpb` on PATH.
+    Returns the absolute path of an executable file, or None if not found.
+    """
+    env_exe = os.environ.get("NGPB_EXE", "").strip()
+    if env_exe:
+        if os.path.isfile(env_exe) and os.access(env_exe, os.X_OK):
+            return os.path.abspath(env_exe)
+        # allow NGPB_EXE to be a bare command name
+        return shutil.which(env_exe)
+    return shutil.which("ngpb")
 
 
 class PBS_TEMPLATE:
@@ -518,10 +536,17 @@ class PBS_NGPB:
     """
     NGPB interface
     """
-    def __init__(self,instance_name):
+    def __init__(self):
         # consider loading these parameters from a file
-        #self.exe = ['mpirun', '-np', '1', 'poisson_boltzmann', '--potfile', 'options.pot', '--pqrfile']
-        self.exe = ['apptainer', 'exec', f'instance://{instance_name}', 'ngpb', '--potfile', 'options.pot', '--pqrfile']
+        # NGPB is called natively (no container). It must run as a single process
+        # (no mpirun): parallelism comes from step3's multiprocessing pool (-p).
+        # Raise (not sys.exit) on errors: this runs inside step3's Pool workers, where
+        # SystemExit would kill the worker and leave the task hanging until timeout.
+        ngpb = find_ngpb_exe()
+        if ngpb is None:
+            raise RuntimeError("NGPB executable not found. Set NGPB_EXE to the ngpb binary "
+                               "or add the directory containing 'ngpb' to PATH.")
+        self.exe = [ngpb, '--potfile', 'options.pot', '--pqrfile']
         
         self.mesh_shape = 3
         self.scale = 1.5
@@ -547,8 +572,25 @@ class PBS_NGPB:
         self.radius_probe = 1.4
         # get environment variables
         self.my_env = os.environ.copy()
+        # Keep each ngpb run single-threaded (as the former NGPB container image did via
+        # OMP_NUM_THREADS=1); allow Open MPI singleton init when running as root
+        # (e.g. inside a Docker container).
+        self.my_env.setdefault("OMP_NUM_THREADS", "1")
+        self.my_env.setdefault("OPENBLAS_NUM_THREADS", "1")
+        self.my_env.setdefault("OMPI_ALLOW_RUN_AS_ROOT", "1")
+        self.my_env.setdefault("OMPI_ALLOW_RUN_AS_ROOT_CONFIRM", "1")
 
         return
+
+    def _run_ngpb(self, pqr_file: str):
+        """Run ngpb on pqr_file; raise RuntimeError if it fails (non-zero return code)."""
+        command = self.exe.copy()
+        command.append(pqr_file)
+        result = subprocess.run(command, capture_output=True, text=True, env=self.my_env)
+        if result.returncode != 0:
+            raise RuntimeError(f"NGPB failed on {pqr_file} (exit code {result.returncode}):\n"
+                               f"{result.stderr.strip() or result.stdout[-2000:]}")
+        return result
     
     def write_option_file(self, center, number_grid, energy, atoms_w):
         with open("options.pot", "w") as fh:
@@ -687,10 +729,7 @@ class PBS_NGPB:
             self.write_option_file(center,num_spacing,1,0)
 
             # ngpb run
-            command = []
-            command = self.exe.copy()
-            command.append('float.pqr')
-            result = subprocess.run(command, capture_output=True, text=True, env=self.my_env)
+            result = self._run_ngpb('float.pqr')
             rxn0 = self.collect_energy(result.stdout)
 
         rxn = 0.0
@@ -711,10 +750,7 @@ class PBS_NGPB:
             logger.error("PB solver shouldn't run a conformer with no charged atom.")
         
         self.write_option_file(center, num_spacing, 1, 1)
-        command = []
-        command = self.exe.copy()
-        command.append('single.pqr')
-        result = subprocess.run(command, capture_output=True, text=True, env=self.my_env)
+        result = self._run_ngpb('single.pqr')
         rxn = self.collect_energy(result.stdout)
         self.collect_phi(bound.single_bnd_xyzrcp)
 
@@ -735,14 +771,7 @@ class PBS_NGPB:
             logger.error("PB solver shouldn't run a conformer with no charged atom.")
 
         self.write_option_file(center,num_spacing,0,1);
-        command = []
-        command = self.exe.copy()
-        command.append('multi.pqr')
-        result = subprocess.run(command, capture_output=True, text=True, env=self.my_env)
-        # Test result, if result is error, exit
-        if result.returncode != 0:
-            logger.critical(f"NGPB failed with error:\n{result.stderr}")
-            sys.exit(1)
+        result = self._run_ngpb('multi.pqr')
 
         self.collect_phi(bound.multi_bnd_xyzrcp)
 
