@@ -1,0 +1,26 @@
+# Test image: Ubuntu 24.04 + natively built ngpb (no Apptainer).
+# Only a test harness for build_ngpb.sh; not a deliverable image.
+# Build from the MCCE4-Alpha repository root:
+#   docker build -f ngpb_native/test/Dockerfile.ngpb -t mcce4-port/ngpb:dev .
+# Only the 'deps' stage (apt) uses the network; every source archive comes from
+# ngpb_native/third_party/, and the later stages run with --network=none to prove it.
+FROM ubuntu:24.04
+
+ENV PREFIX=/opt/ngpb \
+    BUILD_DIR=/opt/ngpb-build \
+    OFFLINE=1
+
+COPY ngpb_native/build_ngpb.sh /opt/ngpb-src/build_ngpb.sh
+RUN /opt/ngpb-src/build_ngpb.sh deps
+
+COPY ngpb_native/third_party/ /opt/ngpb-src/third_party/
+
+# One stage per layer so a failing stage can be fixed without redoing the rest.
+RUN --network=none /opt/ngpb-src/build_ngpb.sh nanoshaper
+RUN --network=none /opt/ngpb-src/build_ngpb.sh lis
+RUN --network=none /opt/ngpb-src/build_ngpb.sh octave_file_io
+RUN --network=none /opt/ngpb-src/build_ngpb.sh bimpp
+RUN --network=none /opt/ngpb-src/build_ngpb.sh ngpb
+RUN --network=none /opt/ngpb-src/build_ngpb.sh check
+
+ENV PATH=/opt/ngpb/bin:$PATH

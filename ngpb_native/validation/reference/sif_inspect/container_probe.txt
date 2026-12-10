@@ -1,0 +1,268 @@
+== os
+NAME="Rocky Linux"
+VERSION="9.6 (Blue Onyx)"
+ID="rocky"
+ID_LIKE="rhel centos fedora"
+Rocky Linux release 9.6 (Blue Onyx)
+x86_64
+== ngpb
+-rwxrwxr-x 1 user user 400560 Jun 25  2025 /usr/local/nextgenPB/src/ngpb
+/usr/local/nextgenPB/src/ngpb
+== ldd
+	linux-vdso.so.1 (0x00007f49a42c9000)
+	libNanoShaper.so => /opt/nanoshaper/build_lib/libNanoShaper.so (0x00007f49a40ba000)
+	libbim.so.0 => /opt/bimpp/lib/libbim.so.0 (0x00007f49a40a6000)
+	libbimmumps.so.0 => /opt/bimpp/lib/libbimmumps.so.0 (0x00007f49a409d000)
+	libbimlis.so.0 => /opt/bimpp/lib/libbimlis.so.0 (0x00007f49a4090000)
+	libbimp4est.so.0 => /opt/bimpp/lib/libbimp4est.so.0 (0x00007f49a4037000)
+	libbimlinalg.so.0 => /opt/bimpp/lib/libbimlinalg.so.0 (0x00007f49a401d000)
+	liblis.so.0 => /opt/lis/lib/liblis.so.0 (0x00007f49a3f88000)
+	libdmumps-5.5.so => /lib64/libdmumps-5.5.so (0x00007f49a3d3c000)
+	libmumps_common-5.5.so => /lib64/libmumps_common-5.5.so (0x00007f49a3cd4000)
+	libscotcherr.so.1 => /lib64/libscotcherr.so.1 (0x00007f49a3ccf000)
+	libbz2.so.1 => /lib64/libbz2.so.1 (0x00007f49a3cbc000)
+	libmpi_usempif08.so.40 => /opt/openmpi/lib/libmpi_usempif08.so.40 (0x00007f49a3c83000)
+	libmpi_usempi_ignore_tkr.so.40 => /opt/openmpi/lib/libmpi_usempi_ignore_tkr.so.40 (0x00007f49a3c77000)
+	libmpi_mpifh.so.40 => /opt/openmpi/lib/libmpi_mpifh.so.40 (0x00007f49a3c15000)
+	libmpi.so.40 => /opt/openmpi/lib/libmpi.so.40 (0x00007f49a396c000)
+	libp4est.so.3 => /opt/p4est/lib/libp4est.so.3 (0x00007f49a38a9000)
+	libsc.so.3 => /opt/p4est/lib/libsc.so.3 (0x00007f49a3872000)
+	libstdc++.so.6 => /lib64/libstdc++.so.6 (0x00007f49a3647000)
+	libm.so.6 => /lib64/libm.so.6 (0x00007f49a356c000)
+	libgcc_s.so.1 => /lib64/libgcc_s.so.1 (0x00007f49a3552000)
+	libc.so.6 => /lib64/libc.so.6 (0x00007f49a334a000)
+	libboost_thread.so.1.75.0 => /lib64/libboost_thread.so.1.75.0 (0x00007f49a332c000)
+	libboost_system.so.1.75.0 => /lib64/libboost_system.so.1.75.0 (0x00007f49a3327000)
+	libboost_filesystem.so.1.75.0 => /lib64/libboost_filesystem.so.1.75.0 (0x00007f49a3307000)
+	libgmpxx.so.4 => /lib64/libgmpxx.so.4 (0x00007f49a32fe000)
+	libmpfr.so.6 => /lib64/libmpfr.so.6 (0x00007f49a324e000)
+	libgmp.so.10 => /lib64/libgmp.so.10 (0x00007f49a31a9000)
+	libtbb.so.2 => /lib64/libtbb.so.2 (0x00007f49a3165000)
+	libtbbmalloc.so.2 => /lib64/libtbbmalloc.so.2 (0x00007f49a3125000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007f49a42cb000)
+	liboctave_file_io.so.0 => /opt/octave_file_io/lib/liboctave_file_io.so.0 (0x00007f49a3119000)
+	liboctinterp.so.10 => /usr/lib64/octave/7.3.0/liboctinterp.so.10 (0x00007f49a1ef8000)
+	liboctave.so.9 => /usr/lib64/octave/7.3.0/liboctave.so.9 (0x00007f49a11eb000)
+	libopen-rte.so.40 => /opt/openmpi/lib/libopen-rte.so.40 (0x00007f49a10cb000)
+	libopen-pal.so.40 => /opt/openmpi/lib/libopen-pal.so.40 (0x00007f49a0e38000)
+	libz.so.1 => /lib64/libz.so.1 (0x00007f49a0e1e000)
+	libgomp.so.1 => /lib64/libgomp.so.1 (0x00007f49a0dd6000)
+	libjansson.so.4 => /lib64/libjansson.so.4 (0x00007f49a0dc6000)
+	libmetis.so.0 => /lib64/libmetis.so.0 (0x00007f49a0d5c000)
+	libpord-5.5.so => /lib64/libpord-5.5.so (0x00007f49a0d43000)
+	libesmumps.so.1 => /lib64/libesmumps.so.1 (0x00007f49a0d3a000)
+	libscotch.so.1 => /lib64/libscotch.so.1 (0x00007f49a0caa000)
+	libscotchmetis.so.1 => /lib64/libscotchmetis.so.1 (0x00007f49a0ca0000)
+	libopenblas.so.0 => /lib64/libopenblas.so.0 (0x00007f499e4d4000)
+	libmpiseq-5.5.so => /lib64/libmpiseq-5.5.so (0x00007f499e4c8000)
+	libgfortran.so.5 => /lib64/libgfortran.so.5 (0x00007f499e20d000)
+	libquadmath.so.0 => /lib64/libquadmath.so.0 (0x00007f499e1c3000)
+	libhdf5.so.200 => /lib64/libhdf5.so.200 (0x00007f499ddc8000)
+	libGraphicsMagick++-Q16.so.12 => /lib64/libGraphicsMagick++-Q16.so.12 (0x00007f499dd4c000)
+	libGraphicsMagick-Q16.so.3 => /lib64/libGraphicsMagick-Q16.so.3 (0x00007f499db82000)
+	libcholmod.so.3 => /lib64/libcholmod.so.3 (0x00007f499da88000)
+	libumfpack.so.5 => /lib64/libumfpack.so.5 (0x00007f499d9c4000)
+	libamd.so.2 => /lib64/libamd.so.2 (0x00007f499d9b8000)
+	libcamd.so.2 => /lib64/libcamd.so.2 (0x00007f499d9aa000)
+	libcolamd.so.2 => /lib64/libcolamd.so.2 (0x00007f499d9a1000)
+	libccolamd.so.2 => /lib64/libccolamd.so.2 (0x00007f499d994000)
+	libcxsparse.so.3 => /lib64/libcxsparse.so.3 (0x00007f499d95e000)
+	libsuitesparseconfig.so.5 => /lib64/libsuitesparseconfig.so.5 (0x00007f499d957000)
+	libspqr.so.2 => /lib64/libspqr.so.2 (0x00007f499d922000)
+	libfftw3_threads.so.3 => /lib64/libfftw3_threads.so.3 (0x00007f499d919000)
+	libfftw3.so.3 => /lib64/libfftw3.so.3 (0x00007f499d729000)
+	libfftw3f_threads.so.3 => /lib64/libfftw3f_threads.so.3 (0x00007f499d720000)
+	libfftw3f.so.3 => /lib64/libfftw3f.so.3 (0x00007f499d524000)
+	libGL.so.1 => /lib64/libGL.so.1 (0x00007f499d49b000)
+	libGLU.so.1 => /lib64/libGLU.so.1 (0x00007f499d444000)
+	libfontconfig.so.1 => /lib64/libfontconfig.so.1 (0x00007f499d3f5000)
+	libfreetype.so.6 => /lib64/libfreetype.so.6 (0x00007f499d332000)
+	libX11.so.6 => /lib64/libX11.so.6 (0x00007f499d1ea000)
+	libgl2ps.so.1 => /lib64/libgl2ps.so.1 (0x00007f499d1d0000)
+	libcurl.so.4 => /lib64/libcurl.so.4 (0x00007f499d151000)
+	libarpack.so.2 => /lib64/libarpack.so.2 (0x00007f499d105000)
+	libqrupdate.so.1 => /lib64/libqrupdate.so.1 (0x00007f499d0da000)
+	libreadline.so.8 => /lib64/libreadline.so.8 (0x00007f499d082000)
+	libncurses.so.6 => /lib64/libncurses.so.6 (0x00007f499d055000)
+	libtinfo.so.6 => /lib64/libtinfo.so.6 (0x00007f499d025000)
+	libpcre.so.1 => /lib64/libpcre.so.1 (0x00007f499cfab000)
+	libpcre2-posix.so.3 => /lib64/libpcre2-posix.so.3 (0x00007f499cfa6000)
+	liblzma.so.5 => /lib64/liblzma.so.5 (0x00007f499cf7a000)
+	libsz.so.2 => /lib64/libsz.so.2 (0x00007f499cf70000)
+	liblcms2.so.2 => /lib64/liblcms2.so.2 (0x00007f499cf0c000)
+	libXext.so.6 => /lib64/libXext.so.6 (0x00007f499cef5000)
+	libSM.so.6 => /lib64/libSM.so.6 (0x00007f499ceea000)
+	libICE.so.6 => /lib64/libICE.so.6 (0x00007f499cecc000)
+	libltdl.so.7 => /lib64/libltdl.so.7 (0x00007f499cec1000)
+	libGLX.so.0 => /lib64/libGLX.so.0 (0x00007f499ce8f000)
+	libGLdispatch.so.0 => /lib64/libGLdispatch.so.0 (0x00007f499cdd5000)
+	libxml2.so.2 => /lib64/libxml2.so.2 (0x00007f499cc4c000)
+	libpng16.so.16 => /lib64/libpng16.so.16 (0x00007f499cc15000)
+	libharfbuzz.so.0 => /lib64/libharfbuzz.so.0 (0x00007f499cb46000)
+	libbrotlidec.so.1 => /lib64/libbrotlidec.so.1 (0x00007f499cb38000)
+	libxcb.so.1 => /lib64/libxcb.so.1 (0x00007f499cb0d000)
+	libnghttp2.so.14 => /lib64/libnghttp2.so.14 (0x00007f499cae1000)
+	libssl.so.3 => /lib64/libssl.so.3 (0x00007f499c9fb000)
+	libcrypto.so.3 => /lib64/libcrypto.so.3 (0x00007f499c4e2000)
+	libgssapi_krb5.so.2 => /lib64/libgssapi_krb5.so.2 (0x00007f499c48c000)
+	libkrb5.so.3 => /lib64/libkrb5.so.3 (0x00007f499c3b2000)
+	libk5crypto.so.3 => /lib64/libk5crypto.so.3 (0x00007f499c399000)
+	libcom_err.so.2 => /lib64/libcom_err.so.2 (0x00007f499c390000)
+	libflexiblas.so.3 => /lib64/libflexiblas.so.3 (0x00007f499bfc5000)
+	libpcre2-8.so.0 => /lib64/libpcre2-8.so.0 (0x00007f499bf29000)
+	libuuid.so.1 => /lib64/libuuid.so.1 (0x00007f499bf1f000)
+	libglib-2.0.so.0 => /lib64/libglib-2.0.so.0 (0x00007f499bde5000)
+	libgraphite2.so.3 => /lib64/libgraphite2.so.3 (0x00007f499bdc2000)
+	libbrotlicommon.so.1 => /lib64/libbrotlicommon.so.1 (0x00007f499bd9f000)
+	libXau.so.6 => /lib64/libXau.so.6 (0x00007f499bd99000)
+	libkrb5support.so.0 => /lib64/libkrb5support.so.0 (0x00007f499bd88000)
+	libkeyutils.so.1 => /lib64/libkeyutils.so.1 (0x00007f499bd81000)
+	libresolv.so.2 => /lib64/libresolv.so.2 (0x00007f499bd6d000)
+	libselinux.so.1 => /lib64/libselinux.so.1 (0x00007f499bd3e000)
+== git
+00c5e01dc5ffb0c3a3362761fa612aceef986fa8 2025-06-24 15:43:40 +0100 fix small bug in focusing energy
+origin	https://github.com/vdiflorio/NextGenPB.git (fetch)
+origin	https://github.com/vdiflorio/NextGenPB.git (push)
+v0.0.1-70-g00c5e01
+== nanoshaper git
+845dd02249bc12a5d631470f4009ad1f65ae8e95 2025-06-13 09:32:24 +0000 updated readme version 0.8
+== mpirun
+mpirun (Open MPI) 4.1.8
+
+== gcc
+gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-5)
+== rpm
+MUMPS-5.5.1-1.el9.x86_64
+MUMPS-devel-5.5.1-1.el9.x86_64
+octave-7.3.0-3.el9.x86_64
+octave-devel-7.3.0-3.el9.x86_64
+openblas-0.3.26-2.el9.x86_64
+scotch-6.1.2-3.el9.x86_64
+boost-1.75.0-10.el9.x86_64
+tbb-2020.3-9.el9.x86_64
+CGAL-devel-5.6.2-1.el9.x86_64
+qhull-devel-7.2.1-11.el9.x86_64
+arpack-3.8.0-4.el9.x86_64
+gcc-11.5.0-5.el9_5.x86_64
+glibc-2.34-168.el9_6.19.x86_64
+== opt
+bimpp
+lis
+nanoshaper
+octave_file_io
+openmpi
+p4est
+p4est-2.8.6
+/opt/bimpp/lib:
+libbim.la
+libbim.so
+libbim.so.0
+libbim.so.0.0.0
+libbimlinalg.la
+libbimlinalg.so
+libbimlinalg.so.0
+libbimlinalg.so.0.0.0
+libbimlis.la
+libbimlis.so
+libbimlis.so.0
+libbimlis.so.0.0.0
+libbimmumps.la
+libbimmumps.so
+libbimmumps.so.0
+libbimmumps.so.0.0.0
+libbimp4est.la
+libbimp4est.so
+libbimp4est.so.0
+libbimp4est.so.0.0.0
+libbimsystemsolver.la
+libbimsystemsolver.so
+libbimsystemsolver.so.0
+libbimsystemsolver.so.0.0.0
+
+/opt/lis/lib:
+liblis.la
+liblis.so
+liblis.so.0
+liblis.so.0.0.0
+
+/opt/octave_file_io/lib:
+liboctave_file_io.la
+liboctave_file_io.so
+liboctave_file_io.so.0
+liboctave_file_io.so.0.0.0
+
+/opt/p4est/lib:
+libp4est.la
+libp4est.so
+libp4est.so.3
+libp4est.so.3.0.0
+libsc.la
+libsc.so
+libsc.so.3
+libsc.so.3.0.0
+pkgconfig
+== settings
+CPPFLAGS=\
+-I/usr/lib64/openmpi/include \
+-I/opt/openmpi/include \
+-I/usr/include/MUMPS/ \
+-I/opt/octave_file_io/include/ \
+-I/opt/p4est/include/ \
+-I/opt/nanoshaper/src \
+-I/usr/local/nextgenPB/include -I/usr/local/nextgenPB/addons \
+-I/opt/bimpp/include \
+-I/opt/lis/include \
+-DHAVE_OCTAVE_44 -DOMPI_SKIP_MPICXX -DBIM_TIMING -DUSE_MPI
+
+CXXFLAGS= -O2 -mtune=generic
+#CXXFLAGS= -O2 -mtune=generic
+CXX=mpicxx
+
+LDFLAGS=-L/opt/octave_file_io/lib \
+-L/opt/p4est/lib \
+-L/opt/lis/lib \
+-L/opt/nanoshaper/build_lib \
+-L/opt/bimpp/lib \
+-L/opt/p4est/lib \
+-L/usr/lib64/openmpi/lib \
+-L/opt/openmpi/lib \
+-Wl,-rpath,/opt/nanoshaper/build_lib \
+-Wl,-rpath,/opt/bimpp/lib  \
+-Wl,-rpath,/opt/octave_file_io/lib \
+-Wl,-rpath,/opt/lis/lib \
+-Wl,-rpath,/opt/p4est/lib
+
+LIBS=-lNanoShaper -lbim -lbimmumps -lbimlis -lbimp4est \
+     -lbimlinalg -llis -ldmumps -lmumps_common \
+     -lscotcherr -lbz2 -lmpi_usempif08 \
+     -lmpi_usempi_ignore_tkr -lmpi_mpifh -lmpi -lp4est -lsc
+== ls src
+/usr/local/nextgenPB:
+CITATION
+COPYING
+Dockerfile
+Dockerfile_ubuntu
+README.md
+addons
+data
+docs
+include
+local_setting
+recipe.def
+scripts
+src
+
+/usr/local/nextgenPB/src:
+Makefile
+local_settings.mk
+ngpb
+pb_class.cpp
+pb_class.o
+poisson_boltzmann.cpp
+poisson_boltzmann.o
+raytracer.cpp
+raytracer.o
+readpdb.cpp
+readpdb.o
+vtk_class.cpp
+vtk_class.o

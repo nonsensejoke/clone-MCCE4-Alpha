@@ -1,0 +1,27 @@
+# Test image: natively built ngpb + MCCE4 (native-ngpb branch) + conda env.
+# No Apptainer anywhere. Test harness only, not a deliverable image.
+# Build from the MCCE4-Alpha repository root, after building mcce4-port/ngpb:dev
+# from Dockerfile.ngpb:
+#   docker build -f ngpb_native/test/Dockerfile.mcce4 -t mcce4-port/mcce4:dev .
+# Run unprivileged, as the calling user:
+#   docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/runs:/runs" -w /runs mcce4-port/mcce4:dev bash
+FROM mcce4-port/ngpb:dev
+
+ARG MINIFORGE_URL=https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+
+RUN wget -q -O /tmp/miniforge.sh "$MINIFORGE_URL" \
+ && bash /tmp/miniforge.sh -b -p /opt/conda \
+ && rm /tmp/miniforge.sh
+
+COPY mc4.yml /tmp/mc4.yml
+RUN /opt/conda/bin/conda env create -p /opt/conda/envs/mc4 -f /tmp/mc4.yml \
+ && /opt/conda/bin/conda clean -afy
+
+COPY . /opt/MCCE4-Alpha
+
+# World-readable install; work happens in the mounted /runs directory.
+RUN chmod -R a+rX /opt/MCCE4-Alpha \
+ && useradd -m -s /bin/bash mcce
+
+ENV PATH=/opt/MCCE4-Alpha/bin:/opt/MCCE4-Alpha/MCCE_bin:/opt/conda/envs/mc4/bin:/opt/ngpb/bin:$PATH \
+    HOME=/tmp

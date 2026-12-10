@@ -1,0 +1,4 @@
+#!/bin/sh
+
+    #echo "Running NextGenPB with command: poisson_boltzmann $@"
+    #exec poisson_boltzmann "$@"
