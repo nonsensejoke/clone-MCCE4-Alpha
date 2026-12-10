@@ -1,10 +1,11 @@
 #!/bin/bash
 # mc4 — MCCE4-Alpha CLI
 #
-#   Linux              → run <command> natively via conda env mc4
+#   Linux              → run <command> natively with the Python venv
+#                        ($MCCE4_VENV, default <clone>/.venv; see MCCE_bin/make_venv.sh)
 #                        (NGPB: native 'ngpb' on PATH, or $NGPB_EXE)
-#   macOS + Lima       → limactl shell mcce4 -- <command>  (native Linux, no container)
-#   Native fallback    → run <command> directly via conda env mc4
+#   macOS + Lima       → limactl shell mcce4 -- <command>  (native Linux, no container;
+#                        still uses the conda env mc4 inside the VM)
 
 # ── Resolve paths portably ────────────────────────────────────────────────────
 if command -v python3 >/dev/null 2>&1; then
@@ -17,6 +18,19 @@ fi
 
 PROJECT_ROOT_DIR=$(dirname "$BIN_DIR")
 LIMA_INSTANCE="mcce4"
+VENV_DIR="${MCCE4_VENV:-$PROJECT_ROOT_DIR/.venv}"
+
+# Put the venv first on PATH so 'python'/'python3' are the venv's (Linux native mode).
+activate_venv() {
+    if [[ -x "$VENV_DIR/bin/python" ]]; then
+        export VIRTUAL_ENV="$VENV_DIR"
+        export PATH="$VENV_DIR/bin:$PATH"
+    else
+        echo "⚠️  Python venv not found at $VENV_DIR." >&2
+        echo "   Create it with: bash $PROJECT_ROOT_DIR/MCCE_bin/make_venv.sh  (or bash setup.sh)" >&2
+        echo "   or set MCCE4_VENV to an existing venv. Continuing with the python on PATH." >&2
+    fi
+}
 
 # ── Detect execution mode ─────────────────────────────────────────────────────
 MODE="native"
@@ -45,7 +59,7 @@ show_help() {
     echo ""
     case "$MODE" in
         lima)            echo "Mode: macOS → Lima VM (native Linux)" ;;
-        native)          echo "Mode: Native (conda env mc4)" ;;
+        native)          echo "Mode: Native (Python venv $VENV_DIR)" ;;
     esac
 }
 
@@ -102,10 +116,8 @@ if [[ "$1" == "--shell" ]]; then
             limactl shell "$LIMA_INSTANCE"
             ;;
         native)
-            if command -v conda >/dev/null 2>&1; then
-                eval "$(conda shell.bash hook)" 2>/dev/null
-                conda activate mc4 2>/dev/null
-            fi
+            export PATH="$BIN_DIR:$PROJECT_ROOT_DIR/MCCE_bin:$PATH"
+            activate_venv
             exec bash
             ;;
     esac
@@ -129,12 +141,7 @@ case "$MODE" in
         ;;
     native)
         export PATH="$BIN_DIR:$PROJECT_ROOT_DIR/MCCE_bin:$PATH"
-        if [[ "${CONDA_DEFAULT_ENV:-}" != "mc4" ]]; then
-            if command -v conda >/dev/null 2>&1; then
-                eval "$(conda shell.bash hook)" 2>/dev/null
-                conda activate mc4 2>/dev/null
-            fi
-        fi
+        activate_venv
         exec "$@"
         ;;
 esac

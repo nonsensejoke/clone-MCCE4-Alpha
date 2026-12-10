@@ -1,14 +1,18 @@
 #!/bin/bash
 # setup.sh — MCCE4-Alpha Installer (Linux)
 #
-# Native install (no containers): creates/updates the 'mc4' conda env, builds the
-# MCCE4 binaries in place, adds bin/ and MCCE_bin/ to PATH, and checks that the
-# native NGPB solver ('ngpb', or $NGPB_EXE) is available.
+# Native install (no containers, no conda): creates/updates a Python venv with
+# numpy only (MCCE_bin/make_venv.sh, requirements-min.txt), builds the MCCE4
+# binaries in place, adds the venv, bin/ and MCCE_bin/ to PATH, and checks that
+# the native NGPB solver ('ngpb', or $NGPB_EXE) is available.
+# The venv covers step1-4 / run_mcce4 (NGPB, DELPHI, APBS); analysis tools, ZAP,
+# the ML solver and the agent need the full conda env from mc4.yml.
 # NGPB itself is built separately with ngpb_native/build_ngpb.sh.
 #
 # Usage:
 #   bash setup.sh                — smart re-run, skips completed steps
 #   bash setup.sh --rebuild      — force a rebuild of the MCCE4 binaries
+#   MCCE4_VENV=/path bash setup.sh — put the venv elsewhere (default: <clone>/.venv)
 #
 # macOS users: run setup_mac.sh instead.
 
@@ -75,8 +79,8 @@ PROJECT_ROOT_DIR=$(dirname "$(readlink -f "$0")")
 cd "$PROJECT_ROOT_DIR" || exit 1
 
 BIN_DIR="$PROJECT_ROOT_DIR/bin"
-CONDA_YML="$PROJECT_ROOT_DIR/mc4.yml"
-CONDA_ENV_NAME="mc4"
+VENV_DIR="${MCCE4_VENV:-$PROJECT_ROOT_DIR/.venv}"
+export MCCE4_VENV="$VENV_DIR"
 
 SHELL_CONFIG="$HOME/.bashrc"
 [[ "${SHELL:-}" == *"zsh"* ]] && SHELL_CONFIG="$HOME/.zshrc"
@@ -102,24 +106,10 @@ update_shell_config() {
     fi
 }
 
-# ── Conda Environment ─────────────────────────────────────────────────────────
-setup_conda_env() {
-    echo "🐍 Setting up Conda environment '$CONDA_ENV_NAME'..."
-
-    if ! command -v conda >/dev/null 2>&1; then
-        echo "   ❌ 'conda' not found in PATH."
-        echo "   👉 Install Miniconda (no sudo): https://docs.anaconda.com/miniconda/"
-        echo "      Then: source ~/miniconda3/bin/activate && conda init"
-        return 1
-    fi
-
-    if conda env list | grep -q "^${CONDA_ENV_NAME}\s\+"; then
-        echo "   Updating existing environment..."
-        yes "a" | conda env update -n "$CONDA_ENV_NAME" -f "$CONDA_YML" || return 1
-    else
-        echo "   Creating new environment..."
-        yes "a" | conda env create -f "$CONDA_YML" || return 1
-    fi
+# ── Python venv (numpy only, no conda) ────────────────────────────────────────
+setup_python_venv() {
+    echo "🐍 Setting up the Python venv (numpy only)..."
+    bash "$PROJECT_ROOT_DIR/MCCE_bin/make_venv.sh"
 }
 
 # ── MCCE4 Build (native) ──────────────────────────────────────────────────────
@@ -211,13 +201,13 @@ echo "   Platform   : Linux / $(uname -m)"
 [[ "$FORCE_REBUILD" -eq 1 ]] && echo "   Mode       : full rebuild (--rebuild)"
 echo ""
 
-step_start "Conda environment"
-if ! setup_conda_env; then
+step_start "Python venv"
+if ! setup_python_venv; then
     echo ""
-    echo "⛔ Could not set up the '$CONDA_ENV_NAME' conda environment. Cannot proceed."
+    echo "⛔ Could not set up the Python venv ($VENV_DIR). Cannot proceed."
     exit 1
 fi
-step_end "Conda environment"
+step_end "Python venv"
 
 step_start "MCCE4 build"
 if ! build_mcce; then
@@ -229,6 +219,8 @@ step_end "MCCE4 build"
 
 update_shell_config "$BIN_DIR" "MCCE4-Alpha CLI"
 update_shell_config "$PROJECT_ROOT_DIR/MCCE_bin" "MCCE4-Alpha tools"
+# Last, so it ends up first on PATH: 'python'/'python3' must be the venv's.
+update_shell_config "$VENV_DIR/bin" "MCCE4-Alpha python venv"
 
 step_start "NGPB solver check"
 check_ngpb
@@ -242,7 +234,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 echo "   Restart your shell or run: source $SHELL_CONFIG"
 echo ""
-echo "   Mode    : Native (conda env $CONDA_ENV_NAME)"
+echo "   Mode    : Native (Python venv $VENV_DIR, numpy only)"
 echo "   Solvers : DELPHI ✅  APBS ✅  NGPB $NGPB_STATUS"
 echo ""
 echo "   Usage:"

@@ -26,8 +26,8 @@ echo "If you encounter any problems with this script, please, open an issue here
 echo "https://github.com/GunnerLab/$CLONE/issues/new?title=quick_install.sh&template=bug_report.md"
 echo ""
 
-ENV_NAME="mc4"   # single env, mc4dev was removed
-YML="mc4.yml"
+VENV_DIR="${MCCE4_VENV:-$CLONE_PATH/.venv}"
+export MCCE4_VENV="$VENV_DIR"
 
 # Note: legacy code block below; there used to be an option for an alternate env name.
 # Use the -h switch to get help on usage.
@@ -38,12 +38,11 @@ help_msg() {
   echo ""
   echo "Help option:"
   echo " -h  : Display this help message & exit."
-  echo "     : Note: If you already have a conda environment named '$ENV_NAME', it is reused as is;"
-  echo "     : yet, the '$ENV_NAME' env will need to comply with the requirements in $CLONE_PATH/$YML."
+  echo "     : Creates (or reuses) a Python venv at \$MCCE4_VENV (default: $CLONE_PATH/.venv)"
+  echo "     : with numpy only (requirements-min.txt); no conda. Needs python3 >= 3.10 with venv."
   echo "     : The NGPB PB solver is a native executable ('ngpb' on PATH, or \$NGPB_EXE) that is"
   echo "     : built separately with ngpb_native/build_ngpb.sh; this script only checks for it."
-  echo "     : To have it recreated, first remove it by running this command (conda required):"
-  echo "     :  conda env remove -n $ENV_NAME"
+  echo "     : To have the venv recreated, first remove it:  rm -rf $VENV_DIR"
   echo ""
   exit 0
 }
@@ -57,30 +56,6 @@ while getopts "h" opt; do
   esac
 done
 
-echo ""
-echo "Checking for conda..."
-CONDA_FOUND=0
-DO_CONDA=0
-if command -v conda >/dev/null 2>&1; then
-  echo "  Conda found."
-  CONDA_FOUND=1
-else
-  echo "STOP: conda is required, but not found on your system."
-  echo "TODO: Please, install miniconda with the following commands (with lines 2-4 obtained "
-  echo "      from this site: https://www.anaconda.com/docs/getting-started/miniconda/install), "
-  echo "      then re-run this quick install script:"
-  echo ""
-  # Note: in the third line below, -b :: batch mode: yes to all questions
-  echo "  cd ~; "
-  echo "  curl -OL https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh; "
-  echo "  bash ~/Miniconda3-latest-Linux-x86_64.sh -b; "
-  echo "  ~/miniconda3/bin/conda init bash; "
-  echo "  source ~/.bashrc; "
-  echo "  cd $CLONE_PATH "
-  echo ""
-  exit 1
-fi
-
 rc_file="$HOME/.bashrc"
 if [[ ! -f "$rc_file" ]]; then
   touch "$rc_file"
@@ -90,6 +65,7 @@ fi
 modified=0
 export1="export PATH=\"$REPO_bin:\$PATH\""
 export2="export PATH=\"$SCRIPT_DIR:\$PATH\""
+export3="export PATH=\"$VENV_DIR/bin:\$PATH\""
 
 echo ""
 echo "Checking PATH variables..."
@@ -101,10 +77,16 @@ else
   echo "$export1" >> "$rc_file"
   modified=1
 fi
-if grep -q "^{$export2}" "$rc_file"; then
+if grep -q "^${export2}" "$rc_file"; then
   echo "  '$CLONE/MCCE_bin' already in PATH."
 else
   echo "$export2" >> "$rc_file"
+  modified=1
+fi
+if grep -qF "${export3}" "$rc_file"; then
+  echo "  Python venv '$VENV_DIR' already in PATH."
+else
+  echo "$export3" >> "$rc_file"
   modified=1
 fi
 if [[ "$modified" -eq 1 ]]; then
@@ -112,20 +94,9 @@ if [[ "$modified" -eq 1 ]]; then
     cd "$CLONE_PATH"
 fi
 
-if [[ "$CONDA_FOUND" -eq 1 ]]; then
-  echo ""
-  echo "Conda environment checks..."
-  ENVS="$(conda env list)"
-  # check if env with default ENV_NAME already exists:
-  if echo "$ENVS" | grep -q "^${ENV_NAME}\s\+"; then
-    echo "  OK: conda env '$ENV_NAME' already exists."
-    DO_CONDA=1
-  else
-    echo "  Creating a dedicated conda env with default name: $ENV_NAME"
-    conda env create -f "$CLONE_PATH/$YML"
-    DO_CONDA=1
-  fi
-fi
+echo ""
+echo "Python venv (numpy only, no conda)..."
+bash "$SCRIPT_DIR/make_venv.sh"
 
 echo ""
 echo "Checking for the native NGPB solver (ngpb)..."
@@ -152,12 +123,9 @@ else
   echo "  or set NGPB_EXE=/opt/ngpb/bin/ngpb."
 fi
 
-if [[ "$DO_CONDA" -eq 1 ]]; then
-  echo ""
-  echo "Now you can run these commands:"
-  echo ""
-  echo "  conda activate $ENV_NAME"
-  echo "  which getpdb      # :: check tool is found via PATH"
-  echo "  getpdb -h         # :: check several python requirements"
-  echo ""
-fi
+echo ""
+echo "Now you can run these commands (in a new shell, or after: source $rc_file):"
+echo ""
+echo "  which python      # :: should be $VENV_DIR/bin/python"
+echo "  run_mcce4 -h"
+echo ""

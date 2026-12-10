@@ -15,7 +15,7 @@ Behaviour is unchanged: each NGPB call is a single-process, single-thread `ngpb`
 |---|---|
 | `build_ngpb.sh` | Builds and installs `ngpb` on Ubuntu 24.04 (default `PREFIX=/opt/ngpb`) |
 | `third_party/` | Upstream source archives of NanoShaper, LIS, octave_file_io, bimpp and NextGenPB, with `SHA256SUMS` (see `third_party/README.md`) |
-| `test/Dockerfile.ngpb`, `test/Dockerfile.mcce4` | Test images: Ubuntu 24.04 + ngpb, then + MCCE4 + conda env. No Apptainer. |
+| `test/Dockerfile.ngpb`, `test/Dockerfile.mcce4` | Test images: Ubuntu 24.04 + ngpb, then + MCCE4 + a Python venv with numpy only (`MCCE_bin/make_venv.sh`). No Apptainer, no conda. |
 | `test/run_validation.sh`, `test/compare_validation.py` | Validation run inside the test container and comparison with the reference |
 | `validation/` | Reference notes (`reference/REFERENCE.md`, inspection of the official `.sif`, reference scripts) and the build/validation logs of the validated build |
 
@@ -45,8 +45,8 @@ From the repository root:
 
 ```bash
 docker build -f ngpb_native/test/Dockerfile.ngpb  -t mcce4-port/ngpb:dev  .
-docker build -f ngpb_native/test/Dockerfile.mcce4 -t mcce4-port/mcce4:dev .
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/runs:/runs" -w /runs mcce4-port/mcce4:dev bash
+docker build -f ngpb_native/test/Dockerfile.mcce4 -t mcce4-port/mcce4:min .
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/runs:/runs" -w /runs mcce4-port/mcce4:min bash
 ```
 
 `test/run_validation.sh` needs a reference directory produced with the official `.sif`
@@ -76,3 +76,13 @@ The same validation passes again with the image built from the vendored sources 
 `validation/logs/validation-vendored.log`).
 `validation/logs/smoke-d8de1ec.log` is an earlier run with a wrong NanoShaper commit
 (kept for the record; it is why NanoShaper is pinned to `845dd022`).
+
+### Minimal Python environment (branch `native-ngpb-min`)
+
+The same validation with the conda env replaced by a venv holding only numpy
+(pip numpy 2.5.5, Python 3.12.3, image 4.2 GB instead of 9.9 GB) gives identical results:
+1CCM max relative difference 3.3e-11, `head3.lst` 273/273 identical, `energies/` 546/546
+byte-identical, `pK.out` byte-identical, at most 4 `ngpb` and no `mpirun`, no conda in
+the container (`validation/logs/validation-min.log`, `validation/logs/build-mcce4-min.log`).
+`setup.sh` and `MCCE_bin/quick_install.sh` were run as a normal user on fresh clones:
+both create `<clone>/.venv` with numpy only and put it first on PATH.

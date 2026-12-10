@@ -1,27 +1,27 @@
-# Test image: natively built ngpb + MCCE4 (native-ngpb branch) + conda env.
-# No Apptainer anywhere. Test harness only, not a deliverable image.
+# Test image: natively built ngpb + MCCE4 (native-ngpb-min branch) + a Python venv
+# with numpy only. No conda, no Apptainer. Test harness only, not a deliverable image.
 # Build from the MCCE4-Alpha repository root, after building mcce4-port/ngpb:dev
 # from Dockerfile.ngpb:
-#   docker build -f ngpb_native/test/Dockerfile.mcce4 -t mcce4-port/mcce4:dev .
+#   docker build -f ngpb_native/test/Dockerfile.mcce4 -t mcce4-port/mcce4:min .
 # Run unprivileged, as the calling user:
-#   docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/runs:/runs" -w /runs mcce4-port/mcce4:dev bash
+#   docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/runs:/runs" -w /runs mcce4-port/mcce4:min bash
 FROM mcce4-port/ngpb:dev
 
-ARG MINIFORGE_URL=https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
-
-RUN wget -q -O /tmp/miniforge.sh "$MINIFORGE_URL" \
- && bash /tmp/miniforge.sh -b -p /opt/conda \
- && rm /tmp/miniforge.sh
-
-COPY mc4.yml /tmp/mc4.yml
-RUN /opt/conda/bin/conda env create -p /opt/conda/envs/mc4 -f /tmp/mc4.yml \
- && /opt/conda/bin/conda clean -afy
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-venv \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 COPY . /opt/MCCE4-Alpha
 
+# Same script setup.sh uses: venv + pip install -r requirements-min.txt (numpy).
+RUN MCCE4_VENV=/opt/mcce4-venv PIP_NO_CACHE_DIR=1 bash /opt/MCCE4-Alpha/MCCE_bin/make_venv.sh
+
 # World-readable install; work happens in the mounted /runs directory.
-RUN chmod -R a+rX /opt/MCCE4-Alpha \
+RUN chmod -R a+rX /opt/MCCE4-Alpha /opt/mcce4-venv \
  && useradd -m -s /bin/bash mcce
 
-ENV PATH=/opt/MCCE4-Alpha/bin:/opt/MCCE4-Alpha/MCCE_bin:/opt/conda/envs/mc4/bin:/opt/ngpb/bin:$PATH \
+# The venv comes first so 'python'/'python3' are the venv's.
+ENV MCCE4_VENV=/opt/mcce4-venv \
+    VIRTUAL_ENV=/opt/mcce4-venv \
+    PATH=/opt/mcce4-venv/bin:/opt/MCCE4-Alpha/bin:/opt/MCCE4-Alpha/MCCE_bin:/opt/ngpb/bin:$PATH \
     HOME=/tmp

@@ -26,6 +26,8 @@ echo "user: $(id -u):$(id -g)"
 echo "apptainer: $(command -v apptainer || echo none)"
 echo "singularity: $(command -v singularity || echo none)"
 echo "ngpb: $(command -v ngpb)"
+echo "conda: $(command -v conda || echo none)"
+echo "python: $(command -v python) $(python -c 'import sys, numpy; print(sys.version.split()[0], "numpy", numpy.__version__)' 2>&1)"
 cat /opt/ngpb/share/ngpb/BUILD_INFO
 
 count_procs() {  # print counts of ngpb / mpirun / orted processes (no ps in the image)

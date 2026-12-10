@@ -1,0 +1,4 @@
+# Minimal Python requirements (no conda): enough for step1.py-step4.py / run_mcce4
+# with the NGPB, DELPHI and APBS solvers. Install with MCCE_bin/make_venv.sh (or setup.sh).
+# The full feature set (analysis tools, ZAP, ML solver, agent, GUI) needs mc4.yml.
+numpy>=1.26

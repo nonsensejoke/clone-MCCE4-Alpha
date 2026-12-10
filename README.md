@@ -23,8 +23,13 @@ Comprehensive documentation covering:
 > executable directly, so MCCE4 also runs inside unprivileged Docker containers or on
 > clusters where Apptainer is not available. Apptainer and `.sif` images are no longer used.
 
+> **This branch (`native-ngpb-min`) installs no conda.** On Linux, `setup.sh` and
+> `MCCE_bin/quick_install.sh` create a Python venv with **numpy only**
+> (`requirements-min.txt`, via `MCCE_bin/make_venv.sh`). See *Minimal Python environment* below
+> for what that covers. macOS (`setup_mac.sh`, Lima VM) still uses the `mc4` conda env.
+
 MCCE4 needs:
-  * the `mc4` conda environment (`mc4.yml`) for the Python steps;
+  * Python >= 3.10 with numpy, in a venv (`.venv` in the clone by default; `MCCE4_VENV` to override);
   * the compiled MCCE4 binaries (`make` builds `bin/mcce`);
   * for the default PB solver (`step3.py -s ngpb`): a native `ngpb` executable from
     NextGenPB_v1.0.0. DELPHI, ZAP and APBS do not need it.
@@ -50,6 +55,30 @@ and `OPENBLAS_NUM_THREADS=1` are set unless you set them yourself); parallelism 
 step3's `-p` option, which runs that many conformers at once.
 `make ngpb` only checks that `ngpb` can be found.
 
+#### Minimal Python environment (numpy only)
+```bash
+sudo apt-get install python3 python3-venv     # Debian/Ubuntu, if not installed yet
+bash MCCE_bin/make_venv.sh                    # -> .venv with numpy (setup.sh runs this for you)
+export PATH="$PWD/.venv/bin:$PATH"            # 'python' must be the venv's (setup.sh adds this to ~/.bashrc)
+```
+Covered: `step1.py`–`step4.py` and `run_mcce4` with the NGPB, DELPHI and APBS solvers, and
+the tools that only need numpy or the standard library.
+Not covered (they import packages that are only in `mc4.yml`; checked by running each tool with `-h` in the venv):
+
+| Tool | Missing package |
+|---|---|
+| `step5.py`, `fitpka.py`, `vdw` | scipy |
+| `getpdb`, `protinfo`, `p_batch` | requests |
+| `pro_batch`, `read_pkl.py` | pandas |
+| `interaction_graph.py`, `symmetry_stat.py` | networkx / matplotlib |
+| `vmd_interface.py` | vtk |
+| ZAP solver (`step3.py -s zap`), `oe_*.py` | openeye-toolkits |
+| `cif2pdb_PyMOL`, the agent, the GUI | pymol / agent packages |
+
+For those, install the full conda environment instead (`conda env create -f mc4.yml`).
+To fetch a PDB file without `getpdb`, download it directly, e.g.
+`curl -O https://files.rcsb.org/download/4LZT.pdb`.
+
 #### If you have sudo access or would like a system-wide installation of the needed softwares:
 The file `MCCE_bin/sudo_install.txt` has the necessary information for you or your sys admin to install the packages. To display the file, run this command:
 ```
@@ -58,10 +87,10 @@ The file `MCCE_bin/sudo_install.txt` has the necessary information for you or yo
 
 ## __Quick Installation__
 #### "Quick Install" script `MCCE_bin/quick_install.sh`:
-__Note: The quick install script reuses an existing conda environment named 'mc4' as is.__
+__Note: The quick install script reuses an existing venv (`.venv` in the clone, or `$MCCE4_VENV`) and only makes sure numpy is installed.__
 If you need to re-create it, to troubleshoot an installation issue, for example, run this command before running the script:
 ```
- conda env remove -n mc4
+ rm -rf .venv
 ```
 
   1. Clone this repo, then cd into it with this command:
@@ -69,20 +98,19 @@ If you need to re-create it, to troubleshoot an installation issue, for example,
    git clone https://github.com/GunnerLab/MCCE4-Alpha.git; cd MCCE4-Alpha;
   ```
 
-  2. Run the `quick_install.sh` script to create a conda environment for MCCE4 and check for the native NGPB solver (this may need several passes if you need to install dependencies such as miniconda):
+  2. Run the `quick_install.sh` script to create the Python venv for MCCE4 and check for the native NGPB solver (needs `python3` >= 3.10 with the `venv` module, e.g. `apt-get install python3-venv`):
   ```
    bash ./MCCE_bin/quick_install.sh
   ``` 
 
 ### What this script does:
-  - Checks for required `conda`; Stops if not found so you can install it (commands provided).
-  - Creates a conda environment for MCCE4 named 'mc4' (using 'mc4.yml') if it does not exist.
+  - Creates a Python venv (`.venv`, or `$MCCE4_VENV`) and pip-installs `requirements-min.txt` (numpy) into it; no conda.
   - Checks for the native `ngpb` executable (`NGPB_EXE` or `ngpb` on PATH); if missing, prints how to build it with `ngpb_native/build_ngpb.sh`.
-  - Adds export commands to the PATH variable in ~/.bashrc for 'MCCE4-Alpha/bin' and 'MCCE4-Alpha/MCCE_bin'.
+  - Adds export commands to the PATH variable in ~/.bashrc for 'MCCE4-Alpha/bin', 'MCCE4-Alpha/MCCE_bin' and the venv's `bin/`.
 
 ## OPTIONAL: MCCE4-Alpha CLI (`mc4`) 
 
-The `mc4` command-line tool runs MCCE4-Alpha commands with the `mc4` conda environment activated and the MCCE4 `bin/` and `MCCE_bin/` folders on the PATH (on macOS, inside a Lima Linux VM). No `sudo` required.
+The `mc4` command-line tool runs MCCE4-Alpha commands with the Python venv (`.venv` or `$MCCE4_VENV`) and the MCCE4 `bin/` and `MCCE_bin/` folders on the PATH (on macOS, inside a Lima Linux VM, with the `mc4` conda env there). No `sudo` required.
 
 #### Linux
 
@@ -126,9 +154,9 @@ mc4 step1.py prot.pdb
 
 #### `setup.sh` (Linux)
 
-1. **Creates/updates the `mc4` Conda environment** from `mc4.yml`.
+1. **Creates/updates the Python venv** (`.venv`, or `$MCCE4_VENV`) with numpy only (`MCCE_bin/make_venv.sh`, `requirements-min.txt`). No conda.
 2. **Builds the MCCE4 binaries** natively with `make` (requires `gcc`/`g++`, e.g. `build-essential`), and links `bin/delphi` to `bin/delphi_precompiled` if needed.
-3. **Updates your PATH** — adds `bin/` and `MCCE_bin/` to your `~/.bashrc` so `mc4` and the MCCE tools are available in new terminals.
+3. **Updates your PATH** — adds the venv's `bin/`, `bin/` and `MCCE_bin/` to your `~/.bashrc` so `mc4` and the MCCE tools are available in new terminals.
 4. **Checks for the native NGPB solver** (`NGPB_EXE` or `ngpb` on PATH) and, if it is missing, prints how to build it with `ngpb_native/build_ngpb.sh`.
 
 | Flag | Effect |
@@ -170,7 +198,7 @@ mc4 step3.py                   # Run step 3 (PB solver; default ngpb)
 mc4 step4.py                   # Run step 4
 mc4 getpdb 4pti                # Fetch a PDB file
 mc4 which python               # Check which Python is used
-mc4 --shell                    # Open an interactive shell with the mc4 env
+mc4 --shell                    # Open an interactive shell with the venv on PATH
 ```
 
 ---
@@ -180,7 +208,7 @@ mc4 --shell                    # Open an interactive shell with the mc4 env
 | Platform | Condition | Mode |
 |----------|-----------|------|
 | macOS | Lima VM `mcce4` exists | **Lima** — routes through `limactl shell` |
-| Linux, or macOS without the VM | — | **Native** — runs commands directly via the `mc4` Conda env |
+| Linux, or macOS without the VM | — | **Native** — runs commands directly with the Python venv (`.venv` or `$MCCE4_VENV`) |
 
 > All solvers, including NGPB, work in native mode once `ngpb` is on PATH (or `NGPB_EXE` is set).
 > The `-d` (dev mode) flag is accepted for backward compatibility but is no longer needed: local code is always used.

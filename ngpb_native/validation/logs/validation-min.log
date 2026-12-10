@@ -1,0 +1,50 @@
+== environment
+user: 1000:1000
+apptainer: none
+singularity: none
+ngpb: /opt/ngpb/bin/ngpb
+conda: none
+python: /opt/mcce4-venv/bin/python 3.12.3 numpy 2.5.5
+nanoshaper_commit=845dd02249bc12a5d631470f4009ad1f65ae8e95
+lis_version=2.1.6
+octave_version=8.4.0
+octave_file_io_version=1.0.91
+bimpp_tag=NextGenPB-v0.0.01
+ngpb_ref=NextGenPB_v1.0.0
+ngpb_commit=00c5e01dc5ffb0c3a3362761fa612aceef986fa8
+opt_flags=-O2 -mtune=generic
+built_on=Ubuntu 24.04.5 LTS
+built_at=2026-12-10T11:59:02Z
+
+== 1. standalone ngpb on ngpb_test/1CCM.pqr
+exit=0
+wall=7.310 s user=6.879 s sys=0.169 s
+
+== 2. 4lzt: step3 (native ngpb, -p 4) + step4 (MONTE_SEED=20261210)
+step3 exit=0
+wall=107.085 s user=277.924 s sys=16.347 s
+max concurrent: ngpb=4, 0 samples with mpirun, 54 samples total
+step4 exit=0
+wall=97.102 s user=96.981 s sys=0.029 s
+
+== 3. step3 with ngpb unavailable (must fail fast with a clear message)
+exit=1
+wall=0.122 s user=0.477 s sys=0.013 s
+CRITICAL - step3.py: NGPB solver (-s ngpb) requested but the ngpb executable is unavailable: 'ngpb' was not found on PATH.
+   Either set NGPB_EXE to the full path of the ngpb binary, e.g.
+       export NGPB_EXE=/opt/ngpb/bin/ngpb
+
+== 4. comparison with reference
+    Polarization energy                           ref=-384.6169807615  native=-384.6169807615598     rel=2.27e-13
+    Direct ionic energy                           ref=-0.2516508588913  native=-0.2516508588996267    rel=3.30e-11
+    Coulombic energy                              ref=-10097.24155852  native=-10097.24155852403     rel=0.00e+00
+    Sum of electrostatic energy contributions     ref=-10482.11019014  native=-10482.11019014449     rel=9.54e-15
+[PASS] ngpb 1CCM energies: max rel diff 3.30e-11 (tol 0.0001)
+[PASS] head3.lst conformer set: 273 native vs 273 reference conformers
+    epol: identical 273/273, max |diff| 0.000 kcal/mol (VAL01A0120_001)
+    dsolv: identical 273/273, max |diff| 0.000 kcal/mol (VAL01A0120_001)
+[PASS] energies/ file set: 546 native vs 546 reference files
+    byte-identical files: 546/546; differing: 0; max |diff| of any value 0.0000 (-)
+[PASS] pK.out vs reference 4lzt_seeded (same MONTE_SEED): byte-identical=True, max |dpKa| 0.000 (-)
+
+OVERALL: PASS
