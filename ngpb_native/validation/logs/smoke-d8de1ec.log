@@ -1,0 +1,50 @@
+== environment
+user: 1000:1000
+apptainer: none
+singularity: none
+ngpb: /opt/ngpb/bin/ngpb
+nanoshaper_commit=d8de1ec973e5ee32703c2b5835704aa5bc8a75b4
+lis_version=2.1.6
+octave_version=8.4.0
+octave_file_io_version=1.0.91
+bimpp_tag=NextGenPB-v0.0.01
+ngpb_ref=NextGenPB_v1.0.0
+ngpb_commit=00c5e01dc5ffb0c3a3362761fa612aceef986fa8
+opt_flags=-O2 -mtune=generic
+built_on=Ubuntu 24.04.5 LTS
+built_at=2026-12-10T09:06:20Z
+
+== 1. standalone ngpb on ngpb_test/1CCM.pqr
+exit=0
+wall=7.873 s user=7.065 s sys=0.290 s
+
+== 2. 4lzt: step3 (native ngpb, -p 4) + step4 (MONTE_SEED=20261210)
+step3 exit=0
+wall=91.743 s user=194.659 s sys=17.331 s
+max concurrent: ngpb=4, 0 samples with mpirun, 46 samples total
+failed_conformers.txt:
+0	NTR01A0001_001	[ERROR] [Errno 17] File exists: 'energies'
+step4 exit=0
+wall=99.874 s user=99.576 s sys=0.065 s
+
+== 3. step3 with ngpb unavailable (must fail fast with a clear message)
+exit=1
+wall=0.211 s user=0.541 s sys=0.016 s
+CRITICAL - step3.py: NGPB solver (-s ngpb) requested but the ngpb executable is unavailable: 'ngpb' was not found on PATH.
+   Either set NGPB_EXE to the full path of the ngpb binary, e.g.
+       export NGPB_EXE=/opt/ngpb/bin/ngpb
+
+== 4. comparison with reference
+    Polarization energy                           ref=-384.6169807615  native=-384.6169810787003     rel=8.25e-10
+    Direct ionic energy                           ref=-0.2516508588913  native=-0.2516508544066216    rel=1.78e-08
+    Coulombic energy                              ref=-10097.24155852  native=-10097.24155852403     rel=0.00e+00
+    Sum of electrostatic energy contributions     ref=-10482.11019014  native=-10482.11019045713     rel=2.98e-11
+[PASS] ngpb 1CCM energies: max rel diff 1.78e-08 (tol 0.0001)
+[PASS] head3.lst conformer set: 273 native vs 273 reference conformers
+    epol: identical 271/273, max |diff| 0.005 kcal/mol (NTR01A0001_001)
+    dsolv: identical 273/273, max |diff| 0.000 kcal/mol (VAL01A0120_001)
+[FAIL] energies/ file set: 544 native vs 546 reference files
+    byte-identical files: 540/546; differing: 4; max |diff| of any value 0.0010 (ARG+1A0125_005.raw)
+[PASS] pK.out vs reference 4lzt_seeded (same MONTE_SEED): byte-identical=False, max |dpKa| 0.026 (ARG+A0073_)
+
+OVERALL: FAIL (energies/ file set)
