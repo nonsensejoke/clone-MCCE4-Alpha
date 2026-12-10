@@ -38,10 +38,10 @@ help_msg() {
   echo ""
   echo "Help option:"
   echo " -h  : Display this help message & exit."
-  echo "     : Note: If you already have a conda environment named '$ENV_NAME', only apptainer"
-  echo "     : will be installed if needed (if the unprivileged installation is not possible"
-  echo "     : and apptainer is not already in the environment)."
-  echo "     : Yet, the '$ENV_NAME' env will need to comply with the requirements in $CLONE_PATH/$YML."
+  echo "     : Note: If you already have a conda environment named '$ENV_NAME', it is reused as is;"
+  echo "     : yet, the '$ENV_NAME' env will need to comply with the requirements in $CLONE_PATH/$YML."
+  echo "     : The NGPB PB solver is a native executable ('ngpb' on PATH, or \$NGPB_EXE) that is"
+  echo "     : built separately with ngpb_native/build_ngpb.sh; this script only checks for it."
   echo "     : To have it recreated, first remove it by running this command (conda required):"
   echo "     :  conda env remove -n $ENV_NAME"
   echo ""
@@ -56,20 +56,6 @@ while getopts "h" opt; do
       exit 1
   esac
 done
-
-# Check for curl download tool needed for apptainer installation:
-if ! command -v curl >/dev/null 2>&1; then
-  echo ""
-  echo "STOP: Download tool 'curl' could not be found."
-  echo "TODO: Please, install it with the following commands, then re-run this quick_install script:"
-  echo ""
-  echo "  cd ~;"
-  echo "  sudo apt update; "
-  echo "  sudo apt install curl; "
-  echo "  cd $CLONE_PATH; "
-  echo ""
-  exit 1
-fi
 
 echo ""
 echo "Checking for conda..."
@@ -126,93 +112,44 @@ if [[ "$modified" -eq 1 ]]; then
     cd "$CLONE_PATH"
 fi
 
-echo ""
-echo "Checking for apptainer (container app for NGPB)..."
-APPTAINER_FOUND=0
-APPTAINER_CONDA=0
-export0=""
-
-if command -v apptainer >/dev/null 2>&1; then
-  APPTAINER_FOUND=1
-  aptfp=$(which apptainer)
-  echo "  Container app 'apptainer' found: $aptfp"
-else
-  echo "  Container app 'apptainer' is not found on your system."
-  if ! command -v rpm2cpio >/dev/null 2>&1; then
-    APPTAINER_CONDA=1
-    echo "FYI: The 'unprivileged' installation of Apptainer requires rpm2cpio and cpio programs, which you do not have."
-    echo "     Apptainer will be installed with conda in the '$ENV_NAME' environment."
-    echo ""
-  else
-    echo "Installing unprivileged version of apptainer..."
-    curl -s https://raw.githubusercontent.com/apptainer/apptainer/main/tools/install-unprivileged.sh | bash -s - "$HOME/apptainer"
-    APPTAINER_FOUND=1
-    export0="export PATH=\"$HOME/apptainer/bin:\$PATH\""
-    if ! grep -qF "$export0" "$rc_file"; then
-      echo "$export0" >> "$rc_file"
-      source "$rc_file"
-      cd "$CLONE_PATH"
-    fi
-  fi
-fi
-
 if [[ "$CONDA_FOUND" -eq 1 ]]; then
   echo ""
   echo "Conda environment checks..."
   ENVS="$(conda env list)"
   # check if env with default ENV_NAME already exists:
   if echo "$ENVS" | grep -q "^${ENV_NAME}\s\+"; then
+    echo "  OK: conda env '$ENV_NAME' already exists."
     DO_CONDA=1
-    # Check if apptainer package exists in the specific environment
-    if conda list -n "$ENV_NAME" "^apptainer$" | grep -q "^apptainer "; then
-        echo "  OK: 'apptainer' is already installed in '${ENV_NAME}'."
-        # reset env installation flag:
-        APPTAINER_CONDA=0
-    fi
   else
     echo "  Creating a dedicated conda env with default name: $ENV_NAME"
     conda env create -f "$CLONE_PATH/$YML"
     DO_CONDA=1
   fi
-  if [[ "$APPTAINER_CONDA" -eq 1 ]]; then
-    echo "  Installing the 'apptainer' package in '${ENV_NAME}'..."
-    conda install -n $ENV_NAME -c conda-forge apptainer -y
-  fi
 fi
 
-RELEASE="NextGenPB_v1.0.0"
-# Name of the downloaded generic image & source url:
-sif_file="$REPO_bin/NextGenPB.sif"
-# Name and path of the compiled image when Makefile is used or as link target to generic sif:
-mc4_sif_name="NextGenPB_MCCE4.sif"
-sif_mc4="$REPO_bin/$mc4_sif_name"
-if [[ "$APPTAINER_FOUND" -eq 1 ]]; then
-  echo ""
-  echo "Checking for NGPB image file of release $RELEASE..."
-  if [[ -f "$sif_mc4" ]]; then
-    echo "  NextGenPB_MCCE4.sif is already installed."
-    # check if "$sif_mc4" is soft-linked & to "$sif_file":
-    if [[ -L "$sif_mc4" ]]; then
-      resolved_target="$(readlink -f "$sif_mc4")"
-      if [[ "$resolved_target" = "$sif_file" ]]; then
-        echo "  $sif_mc4 is soft-linked to the generic image $sif_file. If you want to replace"
-        echo "  the generic image, delete the file, then re-run this quick install script."
-      fi
-    fi
+echo ""
+echo "Checking for the native NGPB solver (ngpb)..."
+NGPB_BUILD_SCRIPT="$CLONE_PATH/ngpb_native/build_ngpb.sh"
+if [[ -n "${NGPB_EXE:-}" ]]; then
+  ngpb_fp=$(command -v "$NGPB_EXE" 2>/dev/null) || ngpb_fp=""
+else
+  ngpb_fp=$(command -v ngpb 2>/dev/null) || ngpb_fp=""
+fi
+if [[ -n "$ngpb_fp" && -x "$ngpb_fp" ]]; then
+  echo "  ngpb found: $ngpb_fp"
+else
+  if [[ -n "${NGPB_EXE:-}" ]]; then
+    echo "  WARNING: NGPB_EXE='$NGPB_EXE' is not an executable file."
   else
-    if [[ -f "$sif_file" ]]; then
-      echo "  Found NGPB generic image file, $sif_file. If you want to replace it,"
-      echo "  delete the file, then re-run this quick install script."
-      echo ""
-    else
-      echo "Getting NextGenPB generic container image from $sif_url (~1.6GB)..."
-      sif_url="https://github.com/concept-lab/NextGenPB/releases/download/$RELEASE/NextGenPB.sif"
-      curl -L -o "$sif_file" "$sif_url" || { echo "Failed to download NGPB image with curl"; exit 1; }
-    fi
-    echo "  Soft-linking the generic image as $mc4_sif_name."
-    chmod +x "$sif_file"
-    ln -sf "$sif_file" "$sif_mc4"
+    echo "  WARNING: 'ngpb' was not found on PATH and NGPB_EXE is not set."
   fi
+  echo "  step3.py with the default PB solver (-s ngpb) needs it. Build NextGenPB natively with:"
+  echo ""
+  echo "    bash $NGPB_BUILD_SCRIPT                   # installs /opt/ngpb/bin/ngpb"
+  echo "    PREFIX=\$HOME/ngpb bash $NGPB_BUILD_SCRIPT  # custom install location"
+  echo ""
+  echo "  then add its bin directory to PATH (e.g. export PATH=/opt/ngpb/bin:\$PATH)"
+  echo "  or set NGPB_EXE=/opt/ngpb/bin/ngpb."
 fi
 
 if [[ "$DO_CONDA" -eq 1 ]]; then

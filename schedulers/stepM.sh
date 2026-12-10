@@ -12,14 +12,20 @@
 #=============================================================================
 #-----------------------------------------------------------------------------
 # >>> Automated Parameters (best not change)
-APPTNR=$(command -v apptainer) || { echo "apptainer not found"; exit 1; }
 MCCE=$(command -v mcce)        || { echo "mcce not found"; exit 1; }
 PYEX=$(python3 -c "import sys; print(sys.executable)")
 PYENV="${PYEX%python3}"
 MCBIN=$(cd "$(dirname "$MCCE")" && pwd)
 MCCE_HOME=$(cd "$(dirname "$MCCE")/.." && pwd)
-APPTAINER_BIN=$(dirname "$APPTNR")
 [[ -x "$MCCE_HOME/bin/mcce" ]] || { echo "[ERROR] mcce not found in $MCCE_HOME/bin"; exit 1; }
+# Native NGPB solver: stepM itself only runs step1/step2, so a missing ngpb is only a warning here;
+# a later step3 '-s ngpb' run needs NGPB_EXE set or 'ngpb' on PATH.
+if [[ -n "$NGPB_EXE" ]]; then
+    NGPB=$(command -v "$NGPB_EXE" 2>/dev/null) || NGPB=""
+else
+    NGPB=$(command -v ngpb 2>/dev/null) || NGPB=""
+fi
+[[ -n "$NGPB" && -x "$NGPB" ]] || echo "[WARNING] ngpb not found (set NGPB_EXE or add ngpb to PATH); step3 -s ngpb will need it."
 # <<<
 
 # Input and Output: A 3-column file with PDBID, protein chain IDs of interest (PROT), and protein chain IDs of interest of membrane generation (PROT_MEM)

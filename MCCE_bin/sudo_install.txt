@@ -1,12 +1,12 @@
 # Commands to install required software at system level with sudo access:
 
-# To install apptainer, see:
-#   https://apptainer.org/docs/admin/main/installation.html#installation-on-linux
+# NGPB (default PB solver of step3) is a native executable, built in this
+# repository with ngpb_native/build_ngpb.sh (installs /opt/ngpb/bin/ngpb by default,
+# use PREFIX=... to change it). Afterwards add its bin directory to PATH, or set
+# NGPB_EXE=/opt/ngpb/bin/ngpb.
 #
-# Other software:
+# Other software (compilers for the MCCE4 binaries):
 #
  sudo apt update
- 
- sudo apt install curl
- sudo apt-get install rpm2cpio
- sudo apt-get install cpio
+
+ sudo apt install build-essential gfortran

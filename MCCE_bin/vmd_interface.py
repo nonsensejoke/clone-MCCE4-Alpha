@@ -5,6 +5,8 @@ import shutil
 import numpy as np
 import argparse
 import os  
+import subprocess
+import sys
 from vtk.util.numpy_support import vtk_to_numpy, numpy_to_vtk
 
 import glob
@@ -186,11 +188,27 @@ args = parser.parse_args()
 
 write_option_file ()
 nproc = args.nproc
-bind_path = os.getcwd()  
-container_path = shutil.which('NextGenPB_MCCE4.sif')
-print (bind_path)
+work_dir = os.getcwd()
+print (work_dir)
 name_pqr = args.pqrfile
-os.system(f"apptainer exec --pwd /App --bind {bind_path}:/App {container_path} mpirun -np {nproc} ngpb --potfile /App/options.pot --pqrfile /App/{name_pqr}")
+# Native NGPB: NGPB_EXE if set, else 'ngpb' on PATH. This visualization tool runs ngpb
+# under MPI (mpirun -np nproc), as it did inside the former container.
+ngpb_exe = os.environ.get("NGPB_EXE", "").strip()
+ngpb_exe = shutil.which(ngpb_exe) if ngpb_exe else shutil.which("ngpb")
+if ngpb_exe is None:
+    sys.exit("ngpb not found: set NGPB_EXE to the ngpb binary or add its directory to PATH.")
+mpirun_exe = shutil.which("mpirun")
+if mpirun_exe is None:
+    sys.exit("mpirun not found on PATH (needed to run ngpb with --nproc).")
+ngpb_env = os.environ.copy()
+ngpb_env.setdefault("OMP_NUM_THREADS", "1")
+ngpb_env.setdefault("OMPI_ALLOW_RUN_AS_ROOT", "1")
+ngpb_env.setdefault("OMPI_ALLOW_RUN_AS_ROOT_CONFIRM", "1")
+ngpb_cmd = [mpirun_exe, "-np", str(nproc), ngpb_exe, "--potfile", "options.pot", "--pqrfile", name_pqr]
+print(" ".join(ngpb_cmd))
+ngpb_run = subprocess.run(ngpb_cmd, cwd=work_dir, env=ngpb_env)
+if ngpb_run.returncode != 0:
+    sys.exit(f"ngpb failed with return code {ngpb_run.returncode}")
 
 
 # Read and merge multiple .vtu files

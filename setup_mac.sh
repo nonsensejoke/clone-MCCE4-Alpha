@@ -10,7 +10,9 @@
 # Usage:
 #   bash setup_mac.sh                — smart re-run, skips completed steps
 #   bash setup_mac.sh --rebuild      — delete VM and start fresh
-#   bash setup_mac.sh --build-ngpb   — build NGPB from source instead of downloading
+#
+# NGPB is a native executable inside the VM ('ngpb' on the VM's PATH), built with
+# ngpb_native/build_ngpb.sh; this script only checks for it.
 #
 # Linux users: run setup.sh instead.
 
@@ -64,10 +66,12 @@ print_timing_summary() {
 
 # ── Arguments ──────────────────────────────────────────────────────────────────
 FORCE_REBUILD=0
-BUILD_NGPB_SOURCE=0
 for arg in "$@"; do
     [[ "$arg" == "--rebuild" ]]    && FORCE_REBUILD=1
-    [[ "$arg" == "--build-ngpb" ]] && BUILD_NGPB_SOURCE=1
+    if [[ "$arg" == "--build-ngpb" ]]; then
+        echo "ℹ️  --build-ngpb is no longer supported: NGPB is now a native executable."
+        echo "   Build it inside the VM with ngpb_native/build_ngpb.sh (see README)."
+    fi
 done
 
 # ── Portable realpath (macOS readlink lacks -f) ───────────────────────────────
@@ -121,7 +125,7 @@ vm_is_running() {
 generate_lima_config() {
     cat > "$LIMA_CONFIG" << 'YAML'
 # mcce4-lima.yaml — Lima VM for MCCE4-Alpha
-# Full Linux dev environment: gcc, conda, apptainer.
+# Full Linux dev environment: gcc, conda.
 # Home directory is mounted writable — Mac edits appear instantly.
 
 images:
@@ -136,7 +140,7 @@ mounts:
   - location: "/tmp/lima"
     writable: true
 
-# Enable Rosetta so x86_64 Linux binaries (delphi_precompiled, NextGenPB.sif)
+# Enable Rosetta so x86_64 Linux binaries (delphi_precompiled)
 # run transparently on Apple Silicon (arm64) VMs.
 vmType: "vz"
 vmOpts:
@@ -179,11 +183,6 @@ provision:
           libgfortran5:amd64 \
           libquadmath0:amd64
 
-      # Apptainer (for NGPB solver)
-      add-apt-repository -y ppa:apptainer/ppa
-      apt-get update
-      apt-get install -y apptainer
-
       touch /etc/mcce4-provisioned
 
   - mode: user
@@ -221,7 +220,7 @@ setup_lima() {
     echo "   ✅ Homebrew found"
 
     # ── Rosetta (Apple Silicon only) ──────────────────────────────────────
-    # delphi_precompiled and NextGenPB.sif are x86_64 binaries.
+    # delphi_precompiled is an x86_64 binary.
     # Rosetta lets the arm64 Linux VM run them transparently.
     if [[ "$(uname -m)" == "arm64" ]]; then
         if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
@@ -264,7 +263,7 @@ setup_lima() {
         fi
     else
         echo "   🆕 Creating VM '$LIMA_INSTANCE' (first time — several minutes)..."
-        echo "      Downloading Ubuntu 24.04 image + provisioning gcc, conda, apptainer..."
+        echo "      Downloading Ubuntu 24.04 image + provisioning gcc, conda..."
         echo ""
         limactl start --name="$LIMA_INSTANCE" --tty=false "$LIMA_CONFIG"
     fi
@@ -314,15 +313,6 @@ setup_lima() {
         ' || { echo "   ⚠️  Failed to install x86_64 libs. delphi may not work."; }
     fi
 
-    if ! limactl shell "$LIMA_INSTANCE" -- bash -c "command -v apptainer" >/dev/null 2>&1; then
-        echo "   ⚠️  apptainer missing — installing..."
-        limactl shell "$LIMA_INSTANCE" -- sudo bash -c "
-            add-apt-repository -y ppa:apptainer/ppa && \
-            apt-get update && \
-            apt-get install -y apptainer
-        " || { echo "   ❌ Failed to install apptainer."; return 1; }
-    fi
-
     if ! limactl shell "$LIMA_INSTANCE" -- bash -c "command -v conda >/dev/null 2>&1 || [ -f \$HOME/miniforge3/bin/conda ]" >/dev/null 2>&1; then
         echo "   ⬇️  Installing Miniforge inside VM..."
         limactl shell "$LIMA_INSTANCE" -- bash -c '
@@ -338,7 +328,6 @@ setup_lima() {
     # ── Final check ──────────────────────────────────────────────────────────
     local ok=1
     limactl shell "$LIMA_INSTANCE" -- bash -c "command -v gcc" >/dev/null 2>&1         || { echo "   ❌ gcc not available"; ok=0; }
-    limactl shell "$LIMA_INSTANCE" -- bash -c "command -v apptainer" >/dev/null 2>&1   || { echo "   ❌ apptainer not available"; ok=0; }
     limactl shell "$LIMA_INSTANCE" -- bash -c "command -v conda >/dev/null 2>&1 || [ -f \$HOME/miniforge3/bin/conda ]" >/dev/null 2>&1 || { echo "   ❌ conda not available"; ok=0; }
 
     # Check Rosetta is working inside VM (Apple Silicon only)
@@ -346,13 +335,13 @@ setup_lima() {
         if limactl shell "$LIMA_INSTANCE" -- bash -c "[ -f /proc/sys/fs/binfmt_misc/rosetta ]" >/dev/null 2>&1; then
             echo "   ✅ Rosetta active inside VM (x86_64 binaries will work)"
         else
-            echo "   ⚠️  Rosetta not detected inside VM. x86_64 binaries (delphi, NGPB) may not work."
+            echo "   ⚠️  Rosetta not detected inside VM. x86_64 binaries (delphi) may not work."
             echo "      Try: limactl delete $LIMA_INSTANCE --force && bash setup_mac.sh --rebuild"
         fi
     fi
 
     if [[ "$ok" -eq 1 ]]; then
-        echo "   ✅ VM ready (gcc + apptainer + conda)"
+        echo "   ✅ VM ready (gcc + conda)"
         return 0
     else
         echo "   ❌ VM missing required tools after provisioning."
@@ -431,59 +420,29 @@ build_mcce_in_lima() {
 #  NGPB SOLVER
 # ═══════════════════════════════════════════════════════════════════════════════
 
-build_ngpb_in_lima() {
+NGPB_STATUS="❌"
+check_ngpb_in_lima() {
     echo ""
-    echo "🧪 Setting up NextGenPB solver..."
+    echo "🧪 Checking for the native NGPB solver (ngpb) inside the VM..."
 
-    local ngpb_mc4="$BIN_DIR/NextGenPB_MCCE4.sif"
-    local ngpb_generic="$BIN_DIR/NextGenPB.sif"
-    local ngpb_recipe="$BIN_DIR/recipe_MCCE.def"
-    local release="NextGenPB_v1.0.0"
-    local url="https://github.com/concept-lab/NextGenPB/releases/download/$release/NextGenPB.sif"
-
-    # Already present and not forcing
-    if [[ -f "$ngpb_mc4" && "$FORCE_REBUILD" -eq 0 && "$BUILD_NGPB_SOURCE" -eq 0 ]]; then
-        echo "   ✅ NextGenPB_MCCE4.sif exists. Use --rebuild or --build-ngpb to replace."
+    local ngpb_fp
+    ngpb_fp=$(limactl shell "$LIMA_INSTANCE" -- bash -c '
+        if [ -n "${NGPB_EXE:-}" ]; then command -v "$NGPB_EXE"; else command -v ngpb; fi
+    ' 2>/dev/null)
+    if [[ -n "$ngpb_fp" ]]; then
+        echo "   ✅ ngpb found in VM: $ngpb_fp"
+        NGPB_STATUS="✅"
         return 0
     fi
 
-    if [[ "$BUILD_NGPB_SOURCE" -eq 1 ]]; then
-        # ── Build from source inside Lima VM ─────────────────────────────────
-        if [[ ! -f "$ngpb_recipe" ]]; then
-            echo "   ❌ bin/recipe_MCCE.def not found. Cannot build from source."
-            echo "      Use default download instead (omit --build-ngpb)."
-            return 1
-        fi
-
-        echo "   🔨 Building NextGenPB from source inside VM (~20-30 min)..."
-        if limactl shell "$LIMA_INSTANCE" -- bash -c "
-            cd '$PROJECT_ROOT_DIR'
-            apptainer build --force --fakeroot bin/NextGenPB_MCCE4.sif bin/recipe_MCCE.def
-        "; then
-            echo "   ✅ NextGenPB_MCCE4.sif built from source."
-            return 0
-        fi
-
-        echo "   ❌ NGPB source build failed."
-        return 1
-    else
-        # ── Download pre-built (~1.6GB) ──────────────────────────────────────
-        if [[ ! -f "$ngpb_generic" || "$FORCE_REBUILD" -eq 1 ]]; then
-            echo "   ⬇️  Downloading NextGenPB container (~1.6GB)..."
-            curl -L -o "$ngpb_generic" "$url" || {
-                echo "   ⚠️  Download failed. DELPHI/APBS will still work."
-                echo "      Retry later or build from source: bash setup_mac.sh --build-ngpb"
-                return 0
-            }
-        fi
-
-        if [[ -f "$ngpb_generic" ]]; then
-            chmod +x "$ngpb_generic"
-            ln -sf "$(basename "$ngpb_generic")" "$ngpb_mc4"
-            echo "   ✅ NextGenPB installed: NextGenPB_MCCE4.sif → NextGenPB.sif"
-        fi
-        return 0
-    fi
+    local build_script
+    build_script="$PROJECT_ROOT_DIR/ngpb_native/build_ngpb.sh"
+    echo "   ⚠️  'ngpb' not found on the VM's PATH. DELPHI/APBS will still work."
+    echo "      step3.py -s ngpb (the default PB solver) needs a native ngpb inside the VM:"
+    echo "        limactl shell $LIMA_INSTANCE -- sudo bash $build_script   # installs /opt/ngpb/bin/ngpb"
+    echo "        limactl shell $LIMA_INSTANCE -- sudo ln -sf /opt/ngpb/bin/ngpb /usr/local/bin/ngpb"
+    [[ -f "$build_script" ]] || echo "      (build script not found at that path; get ngpb_native/build_ngpb.sh)"
+    return 0
 }
 
 
@@ -498,7 +457,6 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo "   Clone root : $PROJECT_ROOT_DIR"
 echo "   Platform   : macOS / $(uname -m)"
 [[ "$FORCE_REBUILD" -eq 1 ]]    && echo "   Mode       : full rebuild (--rebuild)"
-[[ "$BUILD_NGPB_SOURCE" -eq 1 ]] && echo "   NGPB       : build from source (--build-ngpb)"
 echo ""
 echo "   This sets up a lightweight Linux VM on your Mac."
 echo "   Code edits on Mac are instantly visible inside the VM."
@@ -528,7 +486,7 @@ fi
 step_end "MCCE4 build (inside VM)"
 
 step_start "NGPB solver check"
-build_ngpb_in_lima
+check_ngpb_in_lima
 step_end "NGPB solver check"
 
 update_shell_config "$BIN_DIR" "MCCE4-Alpha CLI"
@@ -543,7 +501,7 @@ echo "   Restart your shell or run: source $SHELL_CONFIG"
 echo ""
 echo "   Mode    : Lima VM (native Linux)"
 echo "   VM      : $LIMA_INSTANCE"
-echo "   Solvers : DELPHI ✅  APBS ✅  NGPB ✅"
+echo "   Solvers : DELPHI ✅  APBS ✅  NGPB $NGPB_STATUS"
 echo ""
 echo "   Code edits on Mac are instant — no rebuild needed."
 echo "   Run setup_mac.sh --rebuild only if Makefile or mc4.yml changes."

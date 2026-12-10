@@ -11,14 +11,18 @@
 #=============================================================================
 #-----------------------------------------------------------------------------
 # >>> Automated Parameters (best not change)
-APPTNR=$(command -v apptainer) || { echo "apptainer not found"; exit 1; }
 MCCE=$(command -v mcce)        || { echo "mcce not found"; exit 1; }
 PYEX=$(python3 -c "import sys; print(sys.executable)")
 PYENV="${PYEX%python3}"
 MCBIN=$(cd "$(dirname "$MCCE")" && pwd)
 MCCE_HOME=$(cd "$(dirname "$MCCE")/.." && pwd)
-APPTAINER_BIN=$(dirname "$APPTNR")
 [[ -x "$MCCE_HOME/bin/mcce" ]] || { echo "[ERROR] mcce not found in $MCCE_HOME/bin"; exit 1; }
+# Native NGPB solver (used by step3 '-s ngpb'): NGPB_EXE if set, else 'ngpb' on PATH
+if [[ -n "$NGPB_EXE" ]]; then
+    NGPB=$(command -v "$NGPB_EXE" 2>/dev/null) || NGPB=""
+else
+    NGPB=$(command -v ngpb 2>/dev/null) || NGPB=""
+fi
 # <<<
 
 # Set INPUT & MCCE4 Parameters
@@ -60,13 +64,16 @@ STEPC="/path/to/stepC_script.py"  # Optional StepC: Python script to run between
 #------------------------------------------------------------------------------
 #==============================================================================
 
-# Initialize Apptainer to ensure job uses user-installed Apptainer and avoid systemd/cgroups (DBus) issues on compute nodes
-export PATH="$APPTAINER_BIN:$PATH"
-export APPTAINER_CONFIG_FILE="$HOME/.apptainer/apptainer.conf"
-mkdir -p "$HOME/.apptainer"
-cat > "$APPTAINER_CONFIG_FILE" <<'EOF'
-systemd cgroups = no
-EOF
+# Check the native NGPB solver when step3 is requested with '-s ngpb'
+if [[ "$step3" == "t" && "$STEP3" =~ -s[[:space:]]+ngpb ]]; then
+    if [[ -z "$NGPB" || ! -x "$NGPB" ]]; then
+        echo "[ERROR] ngpb not found: step3 uses '-s ngpb' but no executable ngpb is available."
+        echo "        Set NGPB_EXE=/path/to/ngpb or add the ngpb directory to PATH"
+        echo "        (ngpb_native/build_ngpb.sh installs to /opt/ngpb/bin/ngpb by default)."
+        exit 1
+    fi
+    export NGPB_EXE="$NGPB"
+fi
 
 # Remove any existing instance of mc_bin from PATH and prepend mc_bin to PATH
 PATH=$(echo "$PATH" | tr ':' '\n' | grep -vx "$MCCE_HOME/MCCE_bin" | paste -sd ':' -)
@@ -87,8 +94,7 @@ echo "Date:             $(date)"
 echo "Host:             $(hostname)"
 echo "User:             $(whoami)"
 echo
-echo -e "Apptainer:        $(which apptainer)"
-echo -e "Config File:      $APPTAINER_CONFIG_FILE"
+echo -e "NGPB:             ${NGPB:-not found}"
 echo -e "MCCE_HOME:        $MCCE_HOME"
 echo -e "MCBIN:            $MCBIN"
 echo -e "Driver:           $MCBIN/driver_mcce4.sh"

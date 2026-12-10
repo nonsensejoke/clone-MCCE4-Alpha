@@ -1,13 +1,14 @@
 #!/bin/bash
 # setup.sh — MCCE4-Alpha Installer (Linux)
 #
-# Builds an Apptainer container with MCCE4, conda env, and all solvers.
-# No sudo required — installs Apptainer to user-space if not available.
+# Native install (no containers): creates/updates the 'mc4' conda env, builds the
+# MCCE4 binaries in place, adds bin/ and MCCE_bin/ to PATH, and checks that the
+# native NGPB solver ('ngpb', or $NGPB_EXE) is available.
+# NGPB itself is built separately with ngpb_native/build_ngpb.sh.
 #
 # Usage:
 #   bash setup.sh                — smart re-run, skips completed steps
-#   bash setup.sh --rebuild      — force full container rebuild
-#   bash setup.sh --build-ngpb   — build NGPB from source instead of downloading
+#   bash setup.sh --rebuild      — force a rebuild of the MCCE4 binaries
 #
 # macOS users: run setup_mac.sh instead.
 
@@ -61,10 +62,12 @@ print_timing_summary() {
 
 # ── Arguments ──────────────────────────────────────────────────────────────────
 FORCE_REBUILD=0
-BUILD_NGPB_SOURCE=0
 for arg in "$@"; do
-    [[ "$arg" == "--rebuild" ]]    && FORCE_REBUILD=1
-    [[ "$arg" == "--build-ngpb" ]] && BUILD_NGPB_SOURCE=1
+    [[ "$arg" == "--rebuild" ]] && FORCE_REBUILD=1
+    if [[ "$arg" == "--build-ngpb" ]]; then
+        echo "ℹ️  --build-ngpb is no longer supported: NGPB is now a native executable."
+        echo "   Build it with ngpb_native/build_ngpb.sh (see README)."
+    fi
 done
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
@@ -74,8 +77,6 @@ cd "$PROJECT_ROOT_DIR" || exit 1
 BIN_DIR="$PROJECT_ROOT_DIR/bin"
 CONDA_YML="$PROJECT_ROOT_DIR/mc4.yml"
 CONDA_ENV_NAME="mc4"
-MCCE4_ALPHA_DEF="$BIN_DIR/mcce4-alpha.def"
-MCCE4_ALPHA_SIF="$BIN_DIR/mcce4-alpha.sif"
 
 SHELL_CONFIG="$HOME/.bashrc"
 [[ "${SHELL:-}" == *"zsh"* ]] && SHELL_CONFIG="$HOME/.zshrc"
@@ -103,8 +104,6 @@ update_shell_config() {
 
 # ── Conda Environment ─────────────────────────────────────────────────────────
 setup_conda_env() {
-    local force_apptainer="${1:-0}"
-
     echo "🐍 Setting up Conda environment '$CONDA_ENV_NAME'..."
 
     if ! command -v conda >/dev/null 2>&1; then
@@ -116,167 +115,86 @@ setup_conda_env() {
 
     if conda env list | grep -q "^${CONDA_ENV_NAME}\s\+"; then
         echo "   Updating existing environment..."
-        yes "a" | conda env update -n "$CONDA_ENV_NAME" -f "$CONDA_YML"
+        yes "a" | conda env update -n "$CONDA_ENV_NAME" -f "$CONDA_YML" || return 1
     else
         echo "   Creating new environment..."
-        yes "a" | conda env create -f "$CONDA_YML"
-    fi
-
-    if [[ "$force_apptainer" -eq 1 ]]; then
-        echo "   ⬇️  Installing Apptainer via conda-forge..."
-        conda install -n "$CONDA_ENV_NAME" -c conda-forge apptainer -y
-        echo "   ✅ Apptainer installed in '$CONDA_ENV_NAME'."
+        yes "a" | conda env create -f "$CONDA_YML" || return 1
     fi
 }
 
-# ── Apptainer Install ─────────────────────────────────────────────────────────
-install_apptainer() {
-    echo "🔍 Checking for Apptainer..."
+# ── MCCE4 Build (native) ──────────────────────────────────────────────────────
+build_mcce() {
+    echo "🔧 Building MCCE4 binaries (native)..."
 
-    if command -v apptainer >/dev/null 2>&1; then
-        echo "   ✅ Apptainer found: $(which apptainer)"
-        return 0
-    fi
-
-    echo "   ⚠️  Apptainer not found."
-
-    # Attempt 1: Unprivileged local install
-    if command -v curl >/dev/null 2>&1; then
-        echo "   ⬇️  Installing Apptainer locally (no sudo)..."
-        local apt_dir="$HOME/apptainer"
-        mkdir -p "$apt_dir"
-        curl -fsSL \
-            https://raw.githubusercontent.com/apptainer/apptainer/main/tools/install-unprivileged.sh \
-            | bash -s - "$apt_dir"
-
-        if "$apt_dir/bin/apptainer" version >/dev/null 2>&1; then
-            export PATH="$apt_dir/bin:$PATH"
-            update_shell_config "$apt_dir/bin" "Apptainer (Unprivileged)"
-            echo "   ✅ Apptainer installed at $apt_dir"
-            return 0
-        else
-            echo "   ⚠️  Unprivileged install failed."
-            rm -rf "$apt_dir"
-        fi
-    fi
-
-    # Attempt 2: conda-forge
-    echo "   ⬇️  Falling back to conda-forge..."
-    setup_conda_env 1
-    eval "$(conda shell.bash hook)" 2>/dev/null
-    conda activate "$CONDA_ENV_NAME" 2>/dev/null
-    if command -v apptainer >/dev/null 2>&1; then
-        echo "   ✅ Apptainer available via conda."
-        return 0
-    fi
-
-    echo "   ❌ Could not install Apptainer via any method."
-    return 1
-}
-
-# ── Container Build ────────────────────────────────────────────────────────────
-should_rebuild_container() {
-    [[ ! -f "$MCCE4_ALPHA_SIF" ]]              && echo "   No container found — building..." && return 0
-    [[ "$FORCE_REBUILD" -eq 1 ]]               && echo "   --rebuild — forcing rebuild..." && return 0
-    [[ "$CONDA_YML" -nt "$MCCE4_ALPHA_SIF" ]]  && echo "   ⚠️  mc4.yml newer — rebuilding..." && return 0
-    [[ "$MCCE4_ALPHA_DEF" -nt "$MCCE4_ALPHA_SIF" ]] && echo "   ⚠️  .def newer — rebuilding..." && return 0
-    echo "   ✅ Container up to date. Use --rebuild to force."
-    return 1
-}
-
-build_container() {
-    echo "🔧 Building Container Image: $MCCE4_ALPHA_SIF"
-
-    mkdir -p "$(dirname "$MCCE4_ALPHA_SIF")"
-
-    # Ensure apptainer is in PATH (may be in conda env)
-    if ! command -v apptainer >/dev/null 2>&1; then
-        if command -v conda >/dev/null 2>&1; then
-            eval "$(conda shell.bash hook)" 2>/dev/null
-            conda activate "$CONDA_ENV_NAME" 2>/dev/null
-        fi
-    fi
-
-    if ! command -v apptainer >/dev/null 2>&1; then
-        echo "   ❌ Apptainer not found."
+    if ! command -v make >/dev/null 2>&1 || ! command -v g++ >/dev/null 2>&1; then
+        echo "   ❌ 'make' and 'g++' are required (e.g. apt-get install build-essential gfortran)."
         return 1
     fi
 
-    # --force suppresses "overwrite?" prompt
-    if apptainer build --force --fakeroot "$MCCE4_ALPHA_SIF" "$MCCE4_ALPHA_DEF"; then
-        echo "   ✅ Build successful: $MCCE4_ALPHA_SIF"
-        return 0
-    fi
-
-    echo "   ⚠️  --fakeroot failed. Retrying without it..."
-    if apptainer build --force "$MCCE4_ALPHA_SIF" "$MCCE4_ALPHA_DEF"; then
-        echo "   ✅ Build successful: $MCCE4_ALPHA_SIF"
-        return 0
-    fi
-
-    echo "   ❌ Container build failed."
-    return 1
-}
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-#  NGPB SOLVER (download pre-built or build from source)
-# ═══════════════════════════════════════════════════════════════════════════════
-
-NGPB_RELEASE="NextGenPB_v1.0.0"
-NGPB_URL="https://github.com/concept-lab/NextGenPB/releases/download/$NGPB_RELEASE/NextGenPB.sif"
-NGPB_GENERIC="$BIN_DIR/NextGenPB.sif"
-NGPB_MC4="$BIN_DIR/NextGenPB_MCCE4.sif"
-NGPB_RECIPE="$BIN_DIR/recipe_MCCE.def"
-
-setup_ngpb() {
-    echo "🧪 Setting up NextGenPB solver..."
-
-    # Already present and not forcing
-    if [[ -f "$NGPB_MC4" && "$FORCE_REBUILD" -eq 0 && "$BUILD_NGPB_SOURCE" -eq 0 ]]; then
-        echo "   ✅ NextGenPB_MCCE4.sif exists. Use --rebuild or --build-ngpb to replace."
-        return 0
-    fi
-
-    if [[ "$BUILD_NGPB_SOURCE" -eq 1 ]]; then
-        # ── Build from source ────────────────────────────────────────────────
-        if [[ ! -f "$NGPB_RECIPE" ]]; then
-            echo "   ❌ bin/recipe_MCCE.def not found. Cannot build from source."
-            echo "      Use default download instead (omit --build-ngpb)."
-            return 1
-        fi
-
-        if ! command -v apptainer >/dev/null 2>&1; then
-            echo "   ❌ apptainer required to build NGPB from source."
-            return 1
-        fi
-
-        echo "   🔨 Building NextGenPB from source (~20-30 min)..."
-        if apptainer build --force --fakeroot "$NGPB_MC4" "$NGPB_RECIPE"; then
-            echo "   ✅ NextGenPB_MCCE4.sif built from source."
-            return 0
-        fi
-
-        echo "   ❌ NGPB source build failed."
-        return 1
+    if [[ -x "$BIN_DIR/mcce" && "$FORCE_REBUILD" -eq 0 ]]; then
+        echo "   ✅ bin/mcce exists. Use --rebuild to force a rebuild."
     else
-        # ── Download pre-built (~1.6GB) ──────────────────────────────────────
-        if [[ ! -f "$NGPB_GENERIC" || "$FORCE_REBUILD" -eq 1 ]]; then
-            echo "   ⬇️  Downloading NextGenPB container (~1.6GB)..."
-            curl -L -o "$NGPB_GENERIC" "$NGPB_URL" || {
-                echo "   ⚠️  Download failed. DELPHI/APBS will still work."
-                echo "      Retry later or build from source: bash setup.sh --build-ngpb"
-                return 0
-            }
+        [[ "$FORCE_REBUILD" -eq 1 ]] && rm -f "$BIN_DIR/mcce" lib/*.o lib/*.a 2>/dev/null
+        if ! make; then
+            echo "   ❌ make failed."
+            return 1
         fi
+        [[ -x "$BIN_DIR/mcce" ]] || { echo "   ❌ bin/mcce not produced."; return 1; }
+        echo "   ✅ mcce built: $(file -b "$BIN_DIR/mcce" 2>/dev/null)"
+    fi
 
-        if [[ -f "$NGPB_GENERIC" ]]; then
-            chmod +x "$NGPB_GENERIC"
-            ln -sf "$(basename "$NGPB_GENERIC")" "$NGPB_MC4"
-            echo "   ✅ NextGenPB installed: NextGenPB_MCCE4.sif → NextGenPB.sif"
-        fi
+    # Ensure delphi is available
+    if [[ ! -e "$BIN_DIR/delphi" && -f "$BIN_DIR/delphi_precompiled" ]]; then
+        ln -sf delphi_precompiled "$BIN_DIR/delphi"
+        echo "   Linked delphi_precompiled → delphi"
+    fi
+    return 0
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  NGPB SOLVER (native executable; built from this repository's ngpb_native/)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Build script for a native NextGenPB_v1.0.0 'ngpb' (in this repository).
+NGPB_BUILD_SCRIPT="$PROJECT_ROOT_DIR/ngpb_native/build_ngpb.sh"
+
+# Prints the ngpb path (NGPB_EXE if set, else 'ngpb' on PATH); returns 1 if not found.
+find_ngpb() {
+    local exe
+    if [[ -n "${NGPB_EXE:-}" ]]; then
+        exe=$(command -v "$NGPB_EXE" 2>/dev/null) || return 1
+    else
+        exe=$(command -v ngpb 2>/dev/null) || return 1
+    fi
+    [[ -x "$exe" ]] || return 1
+    echo "$exe"
+}
+
+NGPB_STATUS="❌"
+check_ngpb() {
+    echo "🧪 Checking for the native NGPB solver (ngpb)..."
+    local exe
+    if exe=$(find_ngpb); then
+        echo "   ✅ ngpb found: $exe"
+        NGPB_STATUS="✅"
         return 0
     fi
+
+    if [[ -n "${NGPB_EXE:-}" ]]; then
+        echo "   ⚠️  NGPB_EXE='$NGPB_EXE' is not an executable file."
+    else
+        echo "   ⚠️  'ngpb' not found on PATH and NGPB_EXE is not set."
+    fi
+    echo "      step3.py -s ngpb (the default PB solver) will not run until ngpb is available;"
+    echo "      DELPHI/APBS still work."
+    echo "      Build NextGenPB natively with the build script in this repository:"
+    echo "         bash $NGPB_BUILD_SCRIPT                 # installs /opt/ngpb/bin/ngpb"
+    echo "         PREFIX=\$HOME/ngpb bash $NGPB_BUILD_SCRIPT  # custom install location"
+    [[ -f "$NGPB_BUILD_SCRIPT" ]] || echo "      (script not found at that path; get ngpb_native/build_ngpb.sh)"
+    echo "      Then either add its bin directory to PATH, e.g. export PATH=/opt/ngpb/bin:\$PATH,"
+    echo "      or set NGPB_EXE=/opt/ngpb/bin/ngpb."
+    return 1
 }
 
 
@@ -286,54 +204,35 @@ setup_ngpb() {
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "🔧 MCCE4-Alpha Setup (Linux)"
+echo "🔧 MCCE4-Alpha Setup (Linux, native)"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "   Clone root : $PROJECT_ROOT_DIR"
 echo "   Platform   : Linux / $(uname -m)"
-[[ "$FORCE_REBUILD" -eq 1 ]]    && echo "   Mode       : full rebuild (--rebuild)"
-[[ "$BUILD_NGPB_SOURCE" -eq 1 ]] && echo "   NGPB       : build from source (--build-ngpb)"
+[[ "$FORCE_REBUILD" -eq 1 ]] && echo "   Mode       : full rebuild (--rebuild)"
 echo ""
 
-step_start "Apptainer install"
-if ! install_apptainer; then
+step_start "Conda environment"
+if ! setup_conda_env; then
     echo ""
-    echo "⛔ Could not install Apptainer. Cannot proceed."
-    echo "   Ask your sysadmin to install it, or install Miniconda and re-run."
+    echo "⛔ Could not set up the '$CONDA_ENV_NAME' conda environment. Cannot proceed."
     exit 1
 fi
-step_end "Apptainer install"
+step_end "Conda environment"
+
+step_start "MCCE4 build"
+if ! build_mcce; then
+    echo ""
+    echo "⛔ MCCE4 build failed. Cannot proceed."
+    exit 1
+fi
+step_end "MCCE4 build"
 
 update_shell_config "$BIN_DIR" "MCCE4-Alpha CLI"
+update_shell_config "$PROJECT_ROOT_DIR/MCCE_bin" "MCCE4-Alpha tools"
 
-# Temporarily move any existing .sif files out of bin/ so they don't get
-# baked into the container (they'd make mksquashfs OOM on low-memory servers).
-# They'll be bind-mounted at runtime by mc4 instead.
-_sif_tmp=""
-if ls "$BIN_DIR"/*.sif >/dev/null 2>&1; then
-    _sif_tmp=$(mktemp -d)
-    echo "   Moving .sif files out of bin/ temporarily (will be restored)..."
-    mv "$BIN_DIR"/*.sif "$_sif_tmp/" 2>/dev/null || true
-fi
-
-step_start "Container build"
-if should_rebuild_container; then
-    if ! build_container; then
-        # Restore .sif files before exiting
-        [[ -n "$_sif_tmp" ]] && mv "$_sif_tmp"/*.sif "$BIN_DIR/" 2>/dev/null && rm -rf "$_sif_tmp"
-        echo ""
-        echo "⛔ Container build failed. Cannot proceed."
-        exit 1
-    fi
-fi
-step_end "Container build"
-
-# Restore .sif files
-[[ -n "$_sif_tmp" ]] && mv "$_sif_tmp"/*.sif "$BIN_DIR/" 2>/dev/null && rm -rf "$_sif_tmp"
-
-# Download/build NGPB AFTER container build (kept on host, bind-mounted at runtime)
-step_start "NGPB solver"
-setup_ngpb
-step_end "NGPB solver"
+step_start "NGPB solver check"
+check_ngpb
+step_end "NGPB solver check"
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
@@ -343,9 +242,8 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 echo "   Restart your shell or run: source $SHELL_CONFIG"
 echo ""
-echo "   Mode    : Apptainer container"
-echo "   Image   : $MCCE4_ALPHA_SIF"
-echo "   Solvers : DELPHI ✅  APBS ✅  NGPB ✅"
+echo "   Mode    : Native (conda env $CONDA_ENV_NAME)"
+echo "   Solvers : DELPHI ✅  APBS ✅  NGPB $NGPB_STATUS"
 echo ""
 echo "   Usage:"
 echo "     mc4 step1.py <pdbfile>"

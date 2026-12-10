@@ -1,7 +1,8 @@
 #!/bin/bash
 # mc4 — MCCE4-Alpha CLI
 #
-#   Linux + container  → apptainer exec mcce4-alpha.sif <command>
+#   Linux              → run <command> natively via conda env mc4
+#                        (NGPB: native 'ngpb' on PATH, or $NGPB_EXE)
 #   macOS + Lima       → limactl shell mcce4 -- <command>  (native Linux, no container)
 #   Native fallback    → run <command> directly via conda env mc4
 
@@ -15,18 +16,12 @@ else
 fi
 
 PROJECT_ROOT_DIR=$(dirname "$BIN_DIR")
-CONTAINER_PATH="/opt/MCCE4-Alpha"
-SIF_PATH="$BIN_DIR/mcce4-alpha.sif"
 LIMA_INSTANCE="mcce4"
 
 # ── Detect execution mode ─────────────────────────────────────────────────────
 MODE="native"
 
-if [[ "$(uname -s)" == "Linux" ]]; then
-    if [[ -f "$SIF_PATH" ]] && command -v apptainer >/dev/null 2>&1; then
-        MODE="linux-container"
-    fi
-elif [[ "$(uname -s)" == "Darwin" ]]; then
+if [[ "$(uname -s)" == "Darwin" ]]; then
     if command -v limactl >/dev/null 2>&1 && limactl list 2>/dev/null | grep -q "$LIMA_INSTANCE"; then
         MODE="lima"
     fi
@@ -39,7 +34,6 @@ show_help() {
     echo "Usage: mc4 [OPTIONS] <COMMAND> [ARGS...]"
     echo ""
     echo "Options:"
-    [[ "$MODE" == "linux-container" ]] && echo "  -d          Dev mode: bind local source into container"
     echo "  --shell     Open interactive Linux shell"
     echo "  -h, --help  Show this help"
     echo ""
@@ -50,7 +44,6 @@ show_help() {
     echo "  mc4 --shell"
     echo ""
     case "$MODE" in
-        linux-container) echo "Mode: Linux container ($SIF_PATH)" ;;
         lima)            echo "Mode: macOS → Lima VM (native Linux)" ;;
         native)          echo "Mode: Native (conda env mc4)" ;;
     esac
@@ -102,9 +95,6 @@ lima_exec() {
 # ── Interactive shell ─────────────────────────────────────────────────────────
 if [[ "$1" == "--shell" ]]; then
     case "$MODE" in
-        linux-container)
-            exec apptainer shell "$SIF_PATH"
-            ;;
         lima)
             ensure_lima_running
             echo "🐧 Entering Lima VM. Type 'exit' to return to macOS."
@@ -122,16 +112,11 @@ if [[ "$1" == "--shell" ]]; then
     exit 0
 fi
 
-# ── Dev mode ──────────────────────────────────────────────────────────────────
-BIND_ARGS=""
+# ── Dev mode (kept for backward compatibility; local code is always used) ─────
 if [[ "$1" == "-d" ]]; then
     shift
     [[ $# -eq 0 ]] && { echo "❌ No command after -d."; exit 1; }
     case "$MODE" in
-        linux-container)
-            echo "🔧 Dev mode: binding local code into container."
-            BIND_ARGS="--bind $PROJECT_ROOT_DIR:$CONTAINER_PATH"
-            ;;
         lima)  echo "ℹ️  -d not needed — Lima always uses your local code." ;;
         native) echo "ℹ️  -d not needed in native mode." ;;
     esac
@@ -139,18 +124,6 @@ fi
 
 # ── Execute ────────────────────────────────────────────────────────────────────
 case "$MODE" in
-    linux-container)
-        # Bind-mount NGPB .sif files from host into container
-        # (they're kept on host to avoid bloating the container image)
-        NGPB_BIND=""
-        if [[ -f "$BIN_DIR/NextGenPB_MCCE4.sif" ]]; then
-            NGPB_BIND="--bind $BIN_DIR/NextGenPB_MCCE4.sif:$CONTAINER_PATH/bin/NextGenPB_MCCE4.sif"
-        fi
-        if [[ -f "$BIN_DIR/NextGenPB.sif" ]]; then
-            NGPB_BIND="$NGPB_BIND --bind $BIN_DIR/NextGenPB.sif:$CONTAINER_PATH/bin/NextGenPB.sif"
-        fi
-        exec apptainer exec $BIND_ARGS $NGPB_BIND "$SIF_PATH" "$@"
-        ;;
     lima)
         lima_exec "$@"
         ;;

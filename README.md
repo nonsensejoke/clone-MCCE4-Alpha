@@ -15,6 +15,41 @@ Comprehensive documentation covering:
 - Example Projects
 
 ## __Installation__
+
+> **NGPB is now a native executable (no Apptainer).**
+> Earlier versions ran the default PB solver, NGPB (NextGenPB), from an Apptainer image
+> (`NextGenPB_MCCE4.sif`) and could wrap all of MCCE4 in a `mcce4-alpha.sif` container.
+> That approach has been replaced: `step3.py -s ngpb` now calls a natively compiled `ngpb`
+> executable directly, so MCCE4 also runs inside unprivileged Docker containers or on
+> clusters where Apptainer is not available. Apptainer and `.sif` images are no longer used.
+
+MCCE4 needs:
+  * the `mc4` conda environment (`mc4.yml`) for the Python steps;
+  * the compiled MCCE4 binaries (`make` builds `bin/mcce`);
+  * for the default PB solver (`step3.py -s ngpb`): a native `ngpb` executable from
+    NextGenPB_v1.0.0. DELPHI, ZAP and APBS do not need it.
+
+#### Native NGPB (`ngpb`)
+`ngpb` is built with the script `ngpb_native/build_ngpb.sh` in this repository
+(Ubuntu 24.04, needs root for apt; see `ngpb_native/README.md`). By default it installs
+`/opt/ngpb/bin/ngpb`; set `PREFIX` to install elsewhere:
+```bash
+bash ngpb_native/build_ngpb.sh                    # -> /opt/ngpb/bin/ngpb
+PREFIX=$HOME/ngpb bash ngpb_native/build_ngpb.sh  # -> $HOME/ngpb/bin/ngpb
+```
+MCCE4 looks for the executable in this order:
+  1. the `NGPB_EXE` environment variable (full path to the `ngpb` binary);
+  2. `ngpb` on your `PATH`.
+```bash
+export PATH=/opt/ngpb/bin:$PATH        # or:
+export NGPB_EXE=/opt/ngpb/bin/ngpb
+```
+`step3.py -s ngpb` stops at the start with a clear error if neither is available.
+Each ngpb run is a single process (no `mpirun`) and single-threaded (`OMP_NUM_THREADS=1`
+and `OPENBLAS_NUM_THREADS=1` are set unless you set them yourself); parallelism comes from
+step3's `-p` option, which runs that many conformers at once.
+`make ngpb` only checks that `ngpb` can be found.
+
 #### If you have sudo access or would like a system-wide installation of the needed softwares:
 The file `MCCE_bin/sudo_install.txt` has the necessary information for you or your sys admin to install the packages. To display the file, run this command:
 ```
@@ -23,7 +58,7 @@ The file `MCCE_bin/sudo_install.txt` has the necessary information for you or yo
 
 ## __Quick Installation__
 #### "Quick Install" script `MCCE_bin/quick_install.sh`:
-__UPDATE Note: The quick install script will only modify an existing conda environment named 'mc4' by installing apptainer, and will do so only if no apptainer system installation is found and the unpriviledgd installation is not possible (user not a sudoer).__ 
+__Note: The quick install script reuses an existing conda environment named 'mc4' as is.__
 If you need to re-create it, to troubleshoot an installation issue, for example, run this command before running the script:
 ```
  conda env remove -n mc4
@@ -34,7 +69,7 @@ If you need to re-create it, to troubleshoot an installation issue, for example,
    git clone https://github.com/GunnerLab/MCCE4-Alpha.git; cd MCCE4-Alpha;
   ```
 
-  2. Run the `quick_install.sh` script to download MCCE PBE solver (NGPB) image file and create a conda environment for MCCE4 (this may need several passes if you need to install dependencies such as miniconda and apptainer):
+  2. Run the `quick_install.sh` script to create a conda environment for MCCE4 and check for the native NGPB solver (this may need several passes if you need to install dependencies such as miniconda):
   ```
    bash ./MCCE_bin/quick_install.sh
   ``` 
@@ -42,15 +77,12 @@ If you need to re-create it, to troubleshoot an installation issue, for example,
 ### What this script does:
   - Checks for required `conda`; Stops if not found so you can install it (commands provided).
   - Creates a conda environment for MCCE4 named 'mc4' (using 'mc4.yml') if it does not exist.
-  - Checks for required `apptainer`; If a system Apptainer installation is not found & an 'unprivilege' version cannot be installed, Apptainer is conda-installed in 'mc4'.
-  - Downloads the generic image for NGPB in MCCE4-Alpha/bin.
-  - Adds export commands to the PATH variable in ~/.bashrc for:
-    * 'MCCE4-Alpha/bin' and 'MCCE4-Alpha/MCCE_bin'
-    * the unprivilege version of Apptainer if installed by the script
+  - Checks for the native `ngpb` executable (`NGPB_EXE` or `ngpb` on PATH); if missing, prints how to build it with `ngpb_native/build_ngpb.sh`.
+  - Adds export commands to the PATH variable in ~/.bashrc for 'MCCE4-Alpha/bin' and 'MCCE4-Alpha/MCCE_bin'.
 
 ## OPTIONAL: MCCE4-Alpha CLI (`mc4`) 
 
-The `mc4` command-line tool runs MCCE4-Alpha inside an [Apptainer](https://apptainer.org/) container, giving you a reproducible environment with all solvers (DELPHI, APBS, NGPB) pre-configured. No `sudo` required.
+The `mc4` command-line tool runs MCCE4-Alpha commands with the `mc4` conda environment activated and the MCCE4 `bin/` and `MCCE_bin/` folders on the PATH (on macOS, inside a Lima Linux VM). No `sudo` required.
 
 #### Linux
 
@@ -62,10 +94,12 @@ cd MCCE4-Alpha
 # 2. Run the setup script
 bash setup.sh
 
-# 3. Source your shell config (or open a new terminal)
+# 3. Build/install the native NGPB solver if setup.sh reports it missing (see above)
+
+# 4. Source your shell config (or open a new terminal)
 source ~/.bashrc
 
-# 4. You're ready
+# 5. You're ready
 mc4 step1.py prot.pdb
 ```
 
@@ -92,25 +126,24 @@ mc4 step1.py prot.pdb
 
 #### `setup.sh` (Linux)
 
-1. **Installs Apptainer** — checks for a system installation first; if unavailable, installs it via Conda into user-space (no `sudo` needed).
-2. **Downloads the NGPB solver** — fetches the pre-built `NextGenPB.sif` (~1.6 GB) from GitHub Releases.
-3. **Builds the container** — creates `mcce4-alpha.sif` using the definition file at `bin/mcce4-alpha.def`. This image contains the `mc4` Conda environment, compiled MCCE4 binaries, and all three PB solvers.
-4. **Updates your PATH** — adds `bin/` to your `~/.bashrc` so `mc4` is available in new terminals.
+1. **Creates/updates the `mc4` Conda environment** from `mc4.yml`.
+2. **Builds the MCCE4 binaries** natively with `make` (requires `gcc`/`g++`, e.g. `build-essential`), and links `bin/delphi` to `bin/delphi_precompiled` if needed.
+3. **Updates your PATH** — adds `bin/` and `MCCE_bin/` to your `~/.bashrc` so `mc4` and the MCCE tools are available in new terminals.
+4. **Checks for the native NGPB solver** (`NGPB_EXE` or `ngpb` on PATH) and, if it is missing, prints how to build it with `ngpb_native/build_ngpb.sh`.
 
 | Flag | Effect |
 |------|--------|
 | *(none)* | Smart re-run — skips steps that are already complete |
-| `--rebuild` | Force a full container rebuild |
-| `--build-ngpb` | Build NGPB from source (`bin/recipe_MCCE.def`) instead of downloading the pre-built image |
+| `--rebuild` | Force a rebuild of the MCCE4 binaries |
 
 #### `setup_mac.sh` (macOS)
 
-macOS cannot run Apptainer natively, so the script sets up a lightweight Linux VM via [Lima](https://lima-vm.io/):
+The script sets up a lightweight Linux VM via [Lima](https://lima-vm.io/):
 
 1. **Installs Lima & QEMU** via Homebrew.
-2. **Creates an Ubuntu 24.04 VM** (`mcce4`) with Apptainer pre-installed and your home directory mounted read-write.
-3. **Downloads the NGPB solver** inside the VM.
-4. **Builds the container** inside the VM.
+2. **Creates an Ubuntu 24.04 VM** (`mcce4`) with compilers and conda, and your home directory mounted read-write.
+3. **Builds MCCE4** inside the VM.
+4. **Checks for the native NGPB solver** inside the VM; if missing, prints how to build it there with `ngpb_native/build_ngpb.sh`.
 5. **Updates your PATH** — adds `bin/` to your `~/.zshrc` (or `~/.bashrc`).
 
 Your local code edits on macOS are instantly visible inside the VM — no rebuild needed.
@@ -119,7 +152,6 @@ Your local code edits on macOS are instantly visible inside the VM — no rebuil
 |------|--------|
 | *(none)* | Smart re-run — skips completed steps |
 | `--rebuild` | Delete the VM and start fresh |
-| `--build-ngpb` | Build NGPB from source instead of downloading |
 
 ---
 
@@ -134,42 +166,12 @@ mc4 <command> [args...]
 ```bash
 mc4 step1.py <pdbfile>         # Run step 1
 mc4 step2.py                   # Run step 2
-mc4 step3.py                   # Run step 3 (PB solver)
+mc4 step3.py                   # Run step 3 (PB solver; default ngpb)
 mc4 step4.py                   # Run step 4
 mc4 getpdb 4pti                # Fetch a PDB file
-mc4 which python               # Check which Python the container uses
-mc4 --shell                    # Open an interactive shell inside the container
+mc4 which python               # Check which Python is used
+mc4 --shell                    # Open an interactive shell with the mc4 env
 ```
-
-**Expected output** (production mode):
-
-```
-/opt/conda/envs/mc4/bin/python
-```
-
----
-
-### Development Mode
-
-Use the `-d` flag to bind-mount your local MCCE4-Alpha source code into the container. Changes to files on your host are reflected immediately — no rebuild required.
-
-```bash
-mc4 -d <command> [args...]
-```
-
-**Example:**
-
-```bash
-mc4 -d step1.py prot.pdb
-```
-
-```
-🔧 Running in Apptainer Development Mode...
-INFO:    fuse2fs not found, will not be able to mount EXT3 filesystems
-Preprocessing input pdb file, identifying ligands ...
-```
-
-> **Note:** Dev mode is available on Linux. On macOS, code changes are already live via Lima's mount, so `-d` is not needed.
 
 ---
 
@@ -177,55 +179,26 @@ Preprocessing input pdb file, identifying ligands ...
 
 | Platform | Condition | Mode |
 |----------|-----------|------|
-| Linux | `mcce4-alpha.sif` exists + `apptainer` on PATH | **Container** — `apptainer exec` |
 | macOS | Lima VM `mcce4` exists | **Lima** — routes through `limactl shell` |
-| Either | No container or VM found | **Native fallback** — runs commands directly via the `mc4` Conda env |
+| Linux, or macOS without the VM | — | **Native** — runs commands directly via the `mc4` Conda env |
 
-> In native fallback mode, DELPHI and APBS work but NGPB requires the container.
+> All solvers, including NGPB, work in native mode once `ngpb` is on PATH (or `NGPB_EXE` is set).
+> The `-d` (dev mode) flag is accepted for backward compatibility but is no longer needed: local code is always used.
 
 ---
 
 ### Troubleshooting
 
-#### `apptainer: command not found`
+#### `NGPB executable not found` / `'ngpb' was not found on PATH`
 
-
-**Fix:** Activate the environment before using the CLI:
-
-```bash
-conda activate mc4
-mc4 step1.py prot.pdb
-```
-
-#### Container build killed (OOM on HPC login nodes)
-
-If `setup.sh` dies at the `mksquashfs` step, the OOM killer likely terminated it. This is common on shared HPC login nodes with memory limits.
-
-**Options:**
+`step3.py -s ngpb` could not find the native solver. Build it (see *Native NGPB* above) and either add its
+`bin` directory to `PATH` or set `NGPB_EXE`:
 
 ```bash
-# Option A: Build on a compute node with more RAM
-srun --mem=8G --time=30:00 bash setup.sh --rebuild
-
-# Option B: Point temp files to a larger filesystem
-export APPTAINER_TMPDIR=/scratch/$USER/tmp
-mkdir -p $APPTAINER_TMPDIR
-bash setup.sh --rebuild
+export NGPB_EXE=/opt/ngpb/bin/ngpb
 ```
 
-#### NGPB download failed
-
-If the ~1.6 GB NextGenPB download times out, you can retry or build from source:
-
-```bash
-# Retry download
-bash setup.sh --rebuild
-
-# Or build from source (~20-30 min, requires bin/recipe_MCCE.def)
-bash setup.sh --build-ngpb
-```
-
-DELPHI and APBS will still work even if NGPB is unavailable.
+DELPHI and APBS will still work even if NGPB is unavailable (`step3.py -s delphi`).
 
 #### Lima VM issues (macOS)
 
@@ -252,6 +225,11 @@ If your 'mc4' environment predates 01-08-2026, run these commands to update it:
   - __Apply changes: cd to your clone, then run `git pull`__
 -->
 _This section will reflect important changes and will provide you with information on how to apply them; For example, if new python packages are added to the environment file (mc4.yml), then the entry pertaining to that change will list the command(s) to update your environment._ 
+
+* Native NGPB (branch `native-ngpb`):
+  - NGPB is now called as a native `ngpb` executable (`NGPB_EXE` or `ngpb` on PATH); Apptainer and the `.sif` images are no longer used.
+  - `setup.sh`, `MCCE_bin/quick_install.sh` and `setup_mac.sh` check for `ngpb` instead of installing Apptainer or downloading/building `.sif` images; build `ngpb` with `ngpb_native/build_ngpb.sh`.
+  - `mc4` no longer has a Linux container mode.
 
 * 2026-04-15:
   - Feature Merge: MCCE4 Topology Agent

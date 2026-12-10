@@ -20,16 +20,28 @@ MCCE    = $(BIN)/mcce
 # default: Build mcce
 default: $(MCCE)
 
+.PHONY: ngpb
+
 # mcce: Build mcce only
 mcce: $(MCCE)
 
 # delphi: Build delphi only
 delphi: $(DELPHI)
 
-# ngpb = ngpb container
+# ngpb: NGPB is a native executable built with
+# ngpb_native/build_ngpb.sh (default install: /opt/ngpb/bin/ngpb; override with PREFIX=...).
+# This target only checks that it is available (NGPB_EXE, or 'ngpb' on PATH).
+NGPB_BUILD_SCRIPT ?= ngpb_native/build_ngpb.sh
 ngpb:
-	@echo "Building Apptainer Image for NGPB container (.sif) ..."
-	sudo apptainer build $(BIN)/NextGenPB_MCCE4.sif $(BIN)/recipe_MCCE.def
+	@if [ -n "$$NGPB_EXE" ] && command -v "$$NGPB_EXE" >/dev/null 2>&1; then \
+		echo "ngpb: using NGPB_EXE=$$NGPB_EXE"; \
+	elif [ -z "$$NGPB_EXE" ] && command -v ngpb >/dev/null 2>&1; then \
+		echo "ngpb: found $$(command -v ngpb)"; \
+	else \
+		echo "ngpb not found (set NGPB_EXE or add ngpb to PATH)."; \
+		echo "Build it natively with: bash $(NGPB_BUILD_SCRIPT)  [PREFIX=/opt/ngpb]"; \
+		exit 1; \
+	fi
 
 CURRENT_DIR_NAME := $(notdir $(CURDIR))
 ifeq ($(CURRENT_DIR_NAME), MCCE4)
